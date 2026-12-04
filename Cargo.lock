@@ -2293,9 +2293,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkg-config"
@@ -2487,35 +2487,6 @@ dependencies = [
  "time",
  "unicode-segmentation",
  "unicode-width",
-]
-
-[[package]]
-name = "recess"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "aws-lc-rs",
- "axum",
- "base64 0.23.1",
- "clap",
- "futures",
- "hex",
- "jiff 1.0.3",
- "k8s-openapi",
- "kube",
- "mediatore-client",
- "mediatore-proto",
- "ratatui",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "tokio",
- "tokio-rustls",
- "tokio-util",
- "tower",
- "x509-parser",
 ]
 
 [[package]]
@@ -3198,6 +3169,35 @@ dependencies = [
  "wezterm-dynamic",
  "wezterm-input-types",
  "winapi",
+]
+
+[[package]]
+name = "theatre"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "axum",
+ "base64 0.23.1",
+ "clap",
+ "futures",
+ "hex",
+ "jiff 1.0.3",
+ "k8s-openapi",
+ "kube",
+ "mediatore-client",
+ "mediatore-proto",
+ "ratatui",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "tower",
+ "x509-parser",
 ]
 
 [[package]]

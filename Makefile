@@ -5,10 +5,10 @@
 
 .DEFAULT_GOAL := check
 
-# The binary's name in dist/: recess-<os>-<arch>, e.g. recess-darwin-arm64.
+# The binary's name in dist/: theatre-<os>-<arch>, e.g. theatre-darwin-arm64.
 OS   := $(shell uname -s | tr '[:upper:]' '[:lower:]')
 ARCH := $(shell uname -m | sed -e 's/aarch64/arm64/' -e 's/amd64/x86_64/')
-DIST := dist/recess-$(OS)-$(ARCH)
+DIST := dist/theatre-$(OS)-$(ARCH)
 
 .PHONY: help fmt fmt-check lint test deny audit check build dist demo record image docs docs-serve docs-media docs-clean
 
@@ -39,12 +39,12 @@ check: fmt lint test deny ## The pre-commit gate: fmt, clippy, test, deny
 build: ## Release build
 	cargo build --release --locked
 
-dist: build ## The release binary into dist/recess-<os>-<arch>, with its SHA-256
+dist: build ## The release binary into dist/theatre-<os>-<arch>, with its SHA-256
 	@mkdir -p dist
 	# A new file, not one overwritten in place: macOS kills a signed binary whose pages changed
 	# under its cached code signature (SIGKILL, exit 137).
 	rm -f $(DIST)
-	cp target/release/recess $(DIST)
+	cp target/release/theatre $(DIST)
 	cd dist && shasum -a 256 $(notdir $(DIST)) > $(notdir $(DIST)).sha256
 	@echo "✓ $(DIST)"
 
@@ -66,7 +66,7 @@ docs-media: ## Redraw the docs' layout map and retake their screenshots from the
 docs-clean: ## Remove the built site and the docs' virtualenv
 	rm -rf docs/site docs/.venv
 
-IMAGE ?= recess:dev
+IMAGE ?= theatre:dev
 
 image: ## The distroless container image (podman, or CONTAINER=docker), tagged $(IMAGE)
 	$(or $(CONTAINER),podman) build -t $(IMAGE) .

@@ -1209,7 +1209,7 @@ async function init() {
   fillForm(CREATE_FORM, cfg.claim || {});
   $('env-hint').textContent = demo
     ? 'Demo mode: a scripted run with placeholder values. Nothing is logged in, claimed or read from a cluster.'
-        : `Session file ${cfg.sessionPath || '?'} · kube context ${cfg.kubeContext || 'current'}${cfg.kubeconfig ? ' · ' + cfg.kubeconfig : ''} · defaults from flags, then the environment, then ${cfg.configFile ? 'the config file ' + cfg.configFile : 'a config file (none found: recess config init)'}.`;
+        : `Session file ${cfg.sessionPath || '?'} · kube context ${cfg.kubeContext || 'current'}${cfg.kubeconfig ? ' · ' + cfg.kubeconfig : ''} · defaults from flags, then the environment, then ${cfg.configFile ? 'the config file ' + cfg.configFile : 'a config file (none found: theatre config init)'}.`;
   model = freshModel();
   buildFlow();
   paintLinks();

@@ -304,6 +304,20 @@
         "k0s",
         "live-only"
       ]
+    },
+    {
+      "id": "bug-022",
+      "timestamp": "2026-12-03",
+      "error_message": "cargo audit --deny warnings: Crate: pin-project-lite, Version: 0.2.18, Warning: yanked; error: 1 denied warning found! (CI job Security Vulnerability Scan, PR 5)",
+      "file": "Cargo.lock",
+      "root_cause": "pin-project-lite 0.2.18 was yanked from crates.io after it was locked. CI runs cargo audit with --deny warnings, and a yanked crate is a warning, so any PR fails, even one that touches no Rust (PR 5 was docs only).",
+      "fix": "cargo update -p pin-project-lite (0.2.18 to 0.2.19). Check with cargo audit --deny warnings, which is what CI runs; make audit alone may not deny warnings.",
+      "tags": [
+        "ci",
+        "cargo-audit",
+        "yanked",
+        "dependencies"
+      ]
     }
   ]
 }
