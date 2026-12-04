@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 [package]
-name = "recess"
+name = "theatre"
 description = "Recess: watch a workload go through mediatore, from minting the token to the exit code, with every secret on the map (web and TUI)"
-repository = "https://github.com/firestoned/recess"
+repository = "https://github.com/firestoned/theatre"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.96"

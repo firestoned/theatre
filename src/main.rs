@@ -329,7 +329,7 @@ fn main() -> anyhow::Result<()> {
         .is_some_and(|p| p.components().any(|c| c.as_os_str() == "low-tide"));
     if !loaded.legacy.is_empty() || legacy_path {
         eprintln!(
-            "recess: still reading older names: {}{}; `recess config` shows them",
+            "recess: still reading older names: {}{}; `theatre config` shows them",
             if loaded.legacy.is_empty() {
                 String::new()
             } else {
@@ -428,7 +428,7 @@ async fn run(cli: Cli, loaded: config::Loaded) -> anyhow::Result<()> {
     }
 }
 
-/// `recess web`, with `view` in place of `--view` for the old `web-3d`.
+/// `theatre web`, with `view` in place of `--view` for the old `web-3d`.
 async fn serve_web(
     args: WebArgs,
     view: Option<web::View>,

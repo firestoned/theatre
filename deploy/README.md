@@ -36,7 +36,7 @@ access of its own to fall back on, so a read is never more than the person could
 find the API server.
 
 Runs are refused on a shared Recess: a mediatore login and a claim would act as whoever
-started the server. To run a workload, use `recess web` on your own machine.
+started the server. To run a workload, use `theatre web` on your own machine.
 
 ## What the cluster needs
 
@@ -116,17 +116,17 @@ kubectl apply -f deploy/kubernetes-rbac.yaml                    # optional, see 
 kubectl apply -f deploy/kubernetes-secrets-rbac.yaml            # optional, with care
 ```
 
-The image is `ghcr.io/firestoned/recess`, built from the repository's `Dockerfile` (`make
+The image is `ghcr.io/firestoned/theatre`, built from the repository's `Dockerfile` (`make
 image` locally): the release binary on `gcr.io/distroless/cc-debian13:nonroot`, running as
 uid 65532 with a read-only root filesystem. CI pushes it on every merge to main (`main`,
 `latest`, `sha-<commit>`) and on every release (its version: v0.1.0 is `0.1.0`), signed
 with Cosign and attested:
 
 ```sh
-cosign verify ghcr.io/firestoned/recess:0.1.0 \
+cosign verify ghcr.io/firestoned/theatre:0.1.0 \
   --certificate-identity-regexp '^https://github.com/firestoned/recess/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://ghcr.io/firestoned/recess:0.1.0 --repo firestoned/recess | tee
+gh attestation verify oci://ghcr.io/firestoned/theatre:0.1.0 --repo firestoned/theatre | tee
 ```
 
 `kustomization.yaml` pins the release; set `newTag` to `main` to follow main.
@@ -163,7 +163,7 @@ locally against your Dex. The public URL is this server, so its port is the one 
 (7480 unless `--listen` says otherwise):
 
 ```sh
-recess web --view admin \
+theatre web --view admin \
   --oidc-issuer https://dex.bar.foo.io --public-url http://localhost:7480
 ```
 

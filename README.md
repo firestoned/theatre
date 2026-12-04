@@ -5,9 +5,9 @@
 
 *Where agents go to play.*
 
-![recess web, AgentSandbox view: a request sealed into an envelope, carried through the broker, the Kubernetes API and the sandbox VM, then drilled into](docs/media/agentsandbox.gif)
+![theatre web, AgentSandbox view: a request sealed into an envelope, carried through the broker, the Kubernetes API and the sandbox VM, then drilled into](docs/media/agentsandbox.gif)
 
-*`recess web --view agentsandbox --demo`, at 2.2× speed. The whole tour at real speed:
+*`theatre web --view agentsandbox --demo`, at 2.2× speed. The whole tour at real speed:
 [docs/media/agentsandbox.mp4](docs/media/agentsandbox.mp4).*
 
 Walk one workload through mediatore and watch each stage happen, in a browser or a terminal.
@@ -45,22 +45,22 @@ cargo build --release
 
 # Browser: listens on loopback, prints a link carrying a one-time key, opens it.
 MEDIATORE_ISSUER=https://dex.example.com MEDIATORE_URL=https://mediatore.example.com \
-  ./target/release/recess web --namespace sandboxes
+  ./target/release/theatre web --namespace sandboxes
 
 # The same, opening on the wireframe 3D journey; the page's View menu switches either way.
-./target/release/recess web --view agentsandbox --namespace sandboxes
+./target/release/theatre web --view agentsandbox --namespace sandboxes
 
-# Every live agent in the cluster, read-only (also at /watch on any recess web).
-./target/release/recess web --view watch
+# Every live agent in the cluster, read-only (also at /watch on any theatre web).
+./target/release/theatre web --view watch
 
 # Terminal: the same two forms (login, then sandbox create) with every option and buttons.
-./target/release/recess tui --namespace sandboxes
+./target/release/theatre tui --namespace sandboxes
 
 # No cluster: a scripted run with placeholder values, for showing the flow.
-./target/release/recess web --demo
-./target/release/recess web --view agentsandbox --demo
-./target/release/recess web --view watch --demo
-./target/release/recess tui --demo
+./target/release/theatre web --demo
+./target/release/theatre web --view agentsandbox --demo
+./target/release/theatre web --view watch --demo
+./target/release/theatre tui --demo
 ```
 
 The page keeps one stage in focus at a time. When a stage completes, its card shrinks into a
@@ -223,9 +223,9 @@ an SSH tunnel: give it the sign-in link the demo printed.
 
 ## The AgentSandbox Admin view
 
-![recess web, AgentSandbox Admin view: every live agent in its namespace, one followed to its gateway and its output, then its policy, a pool of VMs and the host under them](docs/media/admin.gif)
+![theatre web, AgentSandbox Admin view: every live agent in its namespace, one followed to its gateway and its output, then its policy, a pool of VMs and the host under them](docs/media/admin.gif)
 
-*`recess web --view admin --demo`, at 1.9× speed. The whole tour at real speed:
+*`theatre web --view admin --demo`, at 1.9× speed. The whole tour at real speed:
 [docs/media/admin.mp4](docs/media/admin.mp4).*
 
 AgentSandbox Admin (`--view admin`, `/admin`) shows every live agent your kubeconfig may see, in the same theatre as your run. East of
@@ -264,9 +264,9 @@ another object, the status field it was read from, and whether that object still
 
 ## The Kubernetes view
 
-![recess web, Kubernetes view: the cluster's namespaces as rooms, a pod risen on its containers, a Secret's drawer and a ConfigMap's note read, then the admission policies beside the API with their hits flying and the cupboard of what they turned away](docs/media/kubernetes.gif)
+![theatre web, Kubernetes view: the cluster's namespaces as rooms, a pod risen on its containers, a Secret's drawer and a ConfigMap's note read, then the admission policies beside the API with their hits flying and the cupboard of what they turned away](docs/media/kubernetes.gif)
 
-*`recess web --view kubernetes --demo`, at 1.6× speed. The whole tour at real speed:
+*`theatre web --view kubernetes --demo`, at 1.6× speed. The whole tour at real speed:
 [docs/media/kubernetes.mp4](docs/media/kubernetes.mp4).*
 
 > **⚠ This view shows the cluster as *your* RBAC allows, never more.** Recess reads with
@@ -383,12 +383,12 @@ option, then **[ Run ]** or **[ Cancel run ]**), each with the live command bene
 Names from before the rename still work, for now: `LOW_TIDE_*` variables (in the file or the
 environment) are read as their `RECESS_*` twins, and `~/.config/low-tide/config.env` is read
 when `~/.config/recess/config.env` does not exist. Recess says so once at start, and
-`recess config` lists each old name with its new one.
+`theatre config` lists each old name with its new one.
 
 `~/.config/recess/config.env` (or `--config PATH`, or `RECESS_CONFIG`): `KEY=VALUE` lines
 in the mediatore CLI's own variables, plus Recess's. A flag beats the environment, the
-environment beats the file. `recess config init` writes a commented template;
-`recess config` shows what the file set.
+environment beats the file. `theatre config init` writes a commented template;
+`theatre config` shows what the file set.
 
 ```sh
 MEDIATORE_ISSUER=https://dex.example.com
@@ -466,9 +466,9 @@ Each claim spends the session's refresh token, so each run logs in again unless
 
 ```sh
 make check   # fmt, clippy (pedantic, -D warnings), tests, cargo-deny
-make dist    # release binary into dist/recess-<os>-<arch>, with its SHA-256
+make dist    # release binary into dist/theatre-<os>-<arch>, with its SHA-256
 make demo    # the scripted run in a browser
-make image   # the distroless container image (podman), recess:dev
+make image   # the distroless container image (podman), theatre:dev
 make docs    # the documentation site into docs/site (MkDocs, strict); docs-serve serves it
 make docs-media  # redraw the docs' layout map, retake their screenshots from the demo
 ```
@@ -497,11 +497,11 @@ never with its own.
 
 ## In a cluster
 
-`recess web` can also be shared, as a page your team opens to watch the fleet. Give it an
+`theatre web` can also be shared, as a page your team opens to watch the fleet. Give it an
 issuer and the address browsers use:
 
 ```sh
-recess web --view admin --listen 0.0.0.0:7480 \
+theatre web --view admin --listen 0.0.0.0:7480 \
   --oidc-issuer https://dex.bar.foo.io --public-url https://recess.bar.foo.io
 ```
 

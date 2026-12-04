@@ -170,7 +170,7 @@ pub fn flag_from_args(args: &[String]) -> Option<PathBuf> {
     None
 }
 
-/// What loading did, for `recess config` and the web page's hint.
+/// What loading did, for `theatre config` and the web page's hint.
 #[derive(Debug, Default, Clone)]
 pub struct Loaded {
     pub path: Option<PathBuf>,
@@ -230,7 +230,7 @@ pub unsafe fn load(chosen: Option<(PathBuf, bool)>) -> anyhow::Result<Loaded> {
     Ok(loaded)
 }
 
-/// The template `recess config init` writes.
+/// The template `theatre config init` writes.
 pub const TEMPLATE: &str = r#"# Recess config: KEY=VALUE, the mediatore CLI's own variables plus RECESS_*.
 # A flag beats the environment, the environment beats this file. Lists are comma-separated;
 # booleans are true unless empty, 0, false, no or off.

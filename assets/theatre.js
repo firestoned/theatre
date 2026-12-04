@@ -239,12 +239,28 @@ ST.ceiling = add(ST.policy, [0, CEILING_DY, 0]);
 // west of the line between them so the entries edge passes it by.
 ST.bao = [15.3, 0.6, 1.9];
 
+// The bao bun's profile, from its flat foot up to the knot: [radius, height].
+const BAO_PROFILE = [[0.8, -0.52], [1.02, -0.38], [1.1, -0.12], [1.02, 0.2], [0.82, 0.5], [0.5, 0.74], [0.18, 0.86]];
+
 const SHAPES = {
   issuer: merge(prism(5, 1.1, 2.4, Math.PI / 10), prism(5, 0.55, 3.4, Math.PI / 10)),
   issuerRing: ring(1.9, 40),
   brokerCore: octa(1.15),
   brokerRing: ring(2.1, 56),
-  apiPlate: prism(6, 1.9, 0.32, Math.PI / 6),
+  // The Kubernetes API as its mark: a heptagon standing up, and in it the helm, a wheel of seven
+  // spokes reaching past its rim toward the corners. Drawn in the xy plane, turned to the camera.
+  apiMark: (() => {
+    const n = 7, at = (i, r) => { const a = -Math.PI / 2 + (i / n) * Math.PI * 2; return [Math.cos(a) * r, -Math.sin(a) * r]; };
+    const face = (z, r) => ({ pts: Array.from({ length: n }, (_, i) => [...at(i, r), z]), edges: chain(n, true) });
+    const plate = merge(face(-0.16, 1.6), face(0.16, 1.6));
+    for (let i = 0; i < n; i++) plate.edges.push([i, n + i]);
+    const spokes = { pts: [], edges: [] };
+    for (let i = 0; i < n; i++) {
+      spokes.pts.push([...at(i, 0.26), 0.18], [...at(i, 1.12), 0.18]);
+      spokes.edges.push([2 * i, 2 * i + 1]);
+    }
+    return merge(plate, moved(ring(0.82, 42, 'xy'), [0, 0, 0.18]), moved(ring(0.26, 14, 'xy'), [0, 0, 0.18]), spokes);
+  })(),
   vault: merge(box(1.5, 1.5, 1.5), moved(ring(0.42, 24, 'xy'), [0, 0, 0.76]), moved(ring(0.12, 12, 'xy'), [0, 0, 0.76])),
   gateway: octa(0.38),
   packet: octa(0.17),
@@ -272,8 +288,31 @@ const SHAPES = {
     return merge({ pts, edges }, moved(ring(0.62, 24), [0, -0.3, 0]), moved(octa(0.22), [0, 2.15, 0]));
   })(),
   spireOrbit: ring(1.65, 48),
-  // OpenBao: a round safe, and the transit key that floats over it.
-  baoBody: merge(prism(10, 0.85, 1.3), moved(ring(0.38, 20), [0, 0.66, 0])),
+  // OpenBao: its bao bun, a steamed dome whose pleats twist up to a knot, and the transit key
+  // that floats over it. The face (its outline, two eyes and a smile) is apart, to be turned to
+  // the camera: the outline is the bun's silhouette from wherever it is seen.
+  baoBun: merge(
+    // Its foot and the dome's rings; the belly, where the face is, is left to the outline.
+    ...BAO_PROFILE.filter(([, y], i) => i === 0 || y > 0).map(([r, y]) => moved(ring(r, 28), [0, y, 0])),
+    // Ten pleats, from the knot down to the shoulder, turning as they fall.
+    ...Array.from({ length: 10 }, (_, k) => {
+      const top = BAO_PROFILE.slice(3).reverse();
+      const pts = top.map(([r, y], j) => { const a = (k / 10) * Math.PI * 2 + j * 0.24; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+      return { pts, edges: chain(pts.length) };
+    }),
+    moved(ring(0.09, 10), [0, 0.95, 0]),
+  ),
+  baoFace: (() => {
+    const side = BAO_PROFILE.map(([r, y]) => [r, y, 0]);
+    const outline = [...side.map(([x, y]) => [-x, y, 0]), ...side.reverse()];
+    const smile = Array.from({ length: 9 }, (_, i) => {
+      const a = Math.PI + 0.6 + (i / 8) * (Math.PI - 1.2);
+      return [Math.cos(a) * 0.26, -0.02 + Math.sin(a) * 0.26, 1.1];
+    });
+    return merge({ pts: outline, edges: chain(outline.length, true) },
+      moved(ring(0.075, 10, 'xy'), [-0.3, 0.1, 1.08]), moved(ring(0.075, 10, 'xy'), [0.3, 0.1, 1.08]),
+      { pts: smile, edges: chain(smile.length) });
+  })(),
   baoKey: merge(
     moved(ring(0.3, 18, 'xy'), [-0.7, 0, 0]), moved(ring(0.13, 10, 'xy'), [-0.7, 0, 0]),
     { pts: [[-0.4, 0, 0], [0.75, 0, 0]], edges: [[0, 1]] },
@@ -297,10 +336,10 @@ function drawBroker(a, t) {
   draw(SHAPES.brokerCore, ST.broker, C.wire, a, { ry: 0.6, rx: 0.3 });
   draw(SHAPES.brokerRing, ST.broker, C.wire, a * 0.8, { rx: 0.5 });
 }
+// The Kubernetes API: its heptagon and helm, turned to face the camera.
 function drawApi(a, t) {
-  for (const [i, y] of [-0.85, 0, 0.85].entries()) {
-    draw(SHAPES.apiPlate, add(ST.api, [0, y, 0]), C.wire, a, { ry: i % 2 ? 0.26 : 0 });
-  }
+  const f = Math.atan2(cam.pos[0] - ST.api[0], cam.pos[2] - ST.api[2]);
+  draw(SHAPES.apiMark, ST.api, C.wire, a, { ry: f });
 }
 // SPIRE: lit once it holds identities for what is shown.
 function drawSpire(on, t) {
@@ -308,12 +347,14 @@ function drawSpire(on, t) {
   draw(SHAPES.spire, ST.spire, C.spire, a);
   draw(SHAPES.spireOrbit, add(ST.spire, [0, 0.4, 0]), C.spire, a * 0.5, { rx: 0.35, glow: false });
 }
-// OpenBao: the transit key over its safe, turned to face the camera; lit once it has sealed.
+// OpenBao: the transit key over its bun, the bun's face and the key turned to the camera; lit
+// once it has sealed.
 function drawBao(on, t) {
   const a = on ? 0.95 : 0.35;
-  draw(SHAPES.baoBody, ST.bao, C.seal, a * 0.8, { glow: false });
   const kf = Math.atan2(cam.pos[0] - ST.bao[0], cam.pos[2] - ST.bao[2]);
-  draw(SHAPES.baoKey, add(ST.bao, [0, 1.55, 0]), C.seal, a, { ry: kf, width: on ? 1.5 : 1 });
+  draw(SHAPES.baoBun, ST.bao, C.seal, a * 0.8, { glow: false });
+  draw(SHAPES.baoFace, ST.bao, C.seal, a, { ry: kf, width: 1.4, glow: false });
+  draw(SHAPES.baoKey, add(ST.bao, [0, 1.7, 0]), C.seal, a, { ry: kf, width: on ? 1.5 : 1 });
 }
 // A policy's ceiling at c (its policy below it): solid with its approval, dashed and red when
 // there is none, as notaio then refuses to publish the policy (Ready=False, NoApprovedCeiling).

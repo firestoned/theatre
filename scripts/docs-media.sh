@@ -19,7 +19,7 @@ cargo build --release
 mkdir -p "$work/xdg"
 env -i HOME="$HOME" PATH="$PATH" XDG_CONFIG_HOME="$work/xdg" \
   MEDIATORE_ISSUER=https://dex.example.com MEDIATORE_URL=https://mediatore.example.com \
-  ./target/release/recess --config "$work/empty.env" web --view agentsandbox --demo --no-open \
+  ./target/release/theatre --config "$work/empty.env" web --view agentsandbox --demo --no-open \
   --listen "127.0.0.1:$port" > "$work/link" 2> "$work/server.log" &
 server=$!
 for _ in $(seq 50); do [ -s "$work/link" ] && break; sleep 0.2; done

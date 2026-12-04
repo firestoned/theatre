@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: recess
-          image: ghcr.io/firestoned/recess
+          image: ghcr.io/firestoned/theatre
           args: ["web"]
           envFrom:
             - configMapRef:

@@ -17,5 +17,5 @@ configMapGenerator:
     envs:
       - config.env
 images:
-  - name: ghcr.io/firestoned/recess
+  - name: ghcr.io/firestoned/theatre
     newTag: 0.1.0

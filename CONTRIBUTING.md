@@ -68,7 +68,7 @@ make check   # fmt, clippy (pedantic, -D warnings), tests, cargo-deny
 make demo    # the scripted run in a browser, no cluster needed
 ```
 
-`recess web --demo` serves every view against scripted data, including the Admin view, so most
+`theatre web --demo` serves every view against scripted data, including the Admin view, so most
 UI work needs no cluster. CI (`.github/workflows/build.yaml`) runs the same targets, plus the
 licence headers, commit signatures and cargo-audit.
 

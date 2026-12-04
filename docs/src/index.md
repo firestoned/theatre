@@ -18,9 +18,9 @@ hide:
 
 </div>
 
-![recess web, AgentSandbox view: a request sealed into an envelope, carried through the broker, the Kubernetes API and the sandbox VM, then drilled into](media/agentsandbox.gif){ .shot }
+![theatre web, AgentSandbox view: a request sealed into an envelope, carried through the broker, the Kubernetes API and the sandbox VM, then drilled into](media/agentsandbox.gif){ .shot }
 
-*`recess web --view agentsandbox --demo`, at 2.2× speed. The whole tour at real speed:
+*`theatre web --view agentsandbox --demo`, at 2.2× speed. The whole tour at real speed:
 [agentsandbox.mp4](media/agentsandbox.mp4).*
 
 {%
