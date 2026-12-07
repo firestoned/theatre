@@ -318,6 +318,20 @@
         "yanked",
         "dependencies"
       ]
+    },
+    {
+      "id": "bug-023",
+      "timestamp": "2026-12-07",
+      "error_message": "cargo deny check: advisories FAILED: RUSTSEC-2026-0649 (Deserializing RawValue from Map skips JSON validation) and RUSTSEC-2026-0650 (Parsing Value from untrusted input can overflow stack), serde_json 1.0.154",
+      "file": "Cargo.lock",
+      "root_cause": "Two advisories were published against serde_json before 1.0.157 after it was locked at 1.0.154. cargo-deny and cargo-audit both fail CI on them, on any PR.",
+      "fix": "cargo update -p serde_json (1.0.154 to 1.0.157). Check with cargo deny check advisories.",
+      "tags": [
+        "ci",
+        "cargo-deny",
+        "advisory",
+        "dependencies"
+      ]
     }
   ]
 }
