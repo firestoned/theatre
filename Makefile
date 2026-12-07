@@ -10,7 +10,7 @@ OS   := $(shell uname -s | tr '[:upper:]' '[:lower:]')
 ARCH := $(shell uname -m | sed -e 's/aarch64/arm64/' -e 's/amd64/x86_64/')
 DIST := dist/theatre-$(OS)-$(ARCH)
 
-.PHONY: help fmt fmt-check lint test deny audit check build dist demo record image docs docs-serve docs-media docs-clean
+.PHONY: help fmt fmt-check lint test deny audit check-pqc check build dist demo record image docs docs-serve docs-media docs-clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_.-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -34,7 +34,10 @@ audit: ## cargo-audit advisory scan (CI uses the security-scan composite action)
 	@command -v cargo-audit >/dev/null 2>&1 || cargo install cargo-audit --locked
 	cargo audit
 
-check: fmt lint test deny ## The pre-commit gate: fmt, clippy, test, deny
+check-pqc: ## The post-quantum gate: aws-lc-rs only, no TLS config of our own, no new classical algorithm
+	scripts/check-pqc.sh
+
+check: fmt lint test deny check-pqc ## The pre-commit gate: fmt, clippy, test, deny, check-pqc
 
 build: ## Release build
 	cargo build --release --locked

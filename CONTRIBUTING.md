@@ -58,13 +58,19 @@ git push --force-with-lease
   user, never through the Kubernetes API. When a view needs data that is not there, propose the status field
   upstream (see [docs/cross-references.md](docs/cross-references.md)) rather than working
   around it.
+- **All cryptography is post-quantum, or a recorded exception.** aws-lc-rs is the only crypto
+  library, every TLS config comes from `mediatore_proto::tls` (TLS 1.3, `X25519MLKEM768`
+  offered first), and no new classical algorithm is accepted anywhere. The rule is
+  [.claude/rules/post-quantum-crypto.md](.claude/rules/post-quantum-crypto.md), what is left
+  to do is [roadmap 00](.github/community/00-post-quantum-cryptography.md), and
+  `make check-pqc` (part of `make check`, and a CI job) fails on a miss.
 - **Both web views share one theatre** (`assets/theatre.js`): a station or an edge common to
   AgentSandbox and Admin goes there, not into one view.
 
 ## Building and testing
 
 ```sh
-make check   # fmt, clippy (pedantic, -D warnings), tests, cargo-deny
+make check   # fmt, clippy (pedantic, -D warnings), tests, cargo-deny, check-pqc
 make demo    # the scripted run in a browser, no cluster needed
 ```
 

@@ -18,8 +18,9 @@
 > algorithm is in the exceptions table below, naming the peer or verifier
 > that forces it and when to revisit it.
 >
-> **Status (2026-12-03): not started.** Key exchange is mostly there already
-> (see the audit). This roadmap is the rest.
+> **Status (2026-12-07): in progress.** Key exchange is mostly there already
+> (see the audit). Phase A (the guard rails) is done, ahead of phase 0: it
+> needed none of that phase's decisions. Phases 0 and B to E are open.
 
 Baseline when written: `909884a` (2026-12-03). theatre has no `docs/adr/` yet;
 this roadmap's phase 0 writes its first, **ADR-0001**, and reserves
@@ -100,19 +101,23 @@ network link.
       - Which Kubernetes API servers negotiate `X25519MLKEM768` (Go 1.24 or
         later by default; k0s on the core cluster), measured from theatre.
 
-### Phase A: guard rails
+### Phase A: guard rails (done 2026-12-07)
 
-- [ ] `deny.toml` also bans `openssl`, `native-tls`, `p256`, `p384`,
+The gate is `scripts/check-pqc.sh`; the group-order test is `tests/pqc.rs`
+(outside `src/`, which the gate keeps free of any provider or group); the
+accept list is `ACCEPTED_ALGS` in `src/signin.rs`.
+
+- [x] `deny.toml` also bans `openssl`, `native-tls`, `p256`, `p384`,
       `ed25519-dalek`, `x25519-dalek`, `rsa` and `jsonwebtoken`.
-- [ ] A test in this repo that the installed provider's first group is
+- [x] A test in this repo that the installed provider's first group is
       `X25519MLKEM768` (as mediatore's `tls.rs` has), so moving the mediatore
       pin or a rustls feature cannot drop it unnoticed.
-- [ ] A test that pins the ID-token accept list: `none`, `HS*` and anything
+- [x] A test that pins the ID-token accept list: `none`, `HS*` and anything
       unlisted are refused (the `HS256` case exists; make the list itself
       the assertion).
-- [ ] `make check-pqc` (the rule's `cargo tree` and `rg` checks), part of
+- [x] `make check-pqc` (the rule's `cargo tree` and `rg` checks), part of
       `make check` and run by `build.yaml`.
-- [ ] `CONTRIBUTING.md` links the rule and the gate.
+- [x] `CONTRIBUTING.md` links the rule and the gate.
 
 ### Phase B: ML-DSA where theatre verifies (row 4)
 

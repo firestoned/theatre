@@ -465,7 +465,7 @@ Each claim spends the session's refresh token, so each run logs in again unless
 ## Build
 
 ```sh
-make check   # fmt, clippy (pedantic, -D warnings), tests, cargo-deny
+make check   # fmt, clippy (pedantic, -D warnings), tests, cargo-deny, check-pqc
 make dist    # release binary into dist/theatre-<os>-<arch>, with its SHA-256
 make demo    # the scripted run in a browser
 make image   # the distroless container image (podman), theatre:dev
