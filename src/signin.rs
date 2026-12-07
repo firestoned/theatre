@@ -327,6 +327,20 @@ fn b64(part: &str) -> Option<Vec<u8>> {
     URL_SAFE_NO_PAD.decode(part.trim_end_matches('=')).ok()
 }
 
+/// The signature algorithms taken on an ID token, each with the JWK key type that carries its
+/// key. This list is the whole of it: `none`, a shared secret (`HS*`) and anything not here are
+/// refused before a key is looked at. All of these are classical, kept only while issuers
+/// cannot sign ML-DSA (Dex signs RS256): never add another classical one
+/// (`.claude/rules/post-quantum-crypto.md`; roadmap 00 phase B adds ML-DSA). A test pins it.
+const ACCEPTED_ALGS: &[(&str, &str)] = &[
+    ("RS256", "RSA"),
+    ("RS384", "RSA"),
+    ("RS512", "RSA"),
+    ("ES256", "EC"),
+    ("ES384", "EC"),
+    ("EdDSA", "OKP"),
+];
+
 /// Whether `sig` over `msg` verifies with `k` under `alg`.
 fn verify_with_key(alg: &str, k: &Jwk, msg: &[u8], sig: &[u8]) -> bool {
     use aws_lc_rs::signature as sg;
@@ -390,15 +404,11 @@ pub fn verify_signature(token: &str, keys: &[Jwk]) -> Result<(), Unverified> {
         .and_then(|b| serde_json::from_slice(&b).ok())
         .ok_or_else(|| bad("has no readable header"))?;
     let sig = b64(sg).ok_or_else(|| bad("has no readable signature"))?;
-    let kty = match header.alg.as_str() {
-        "RS256" | "RS384" | "RS512" => "RSA",
-        "ES256" | "ES384" => "EC",
-        "EdDSA" => "OKP",
-        other => {
-            return Err(Unverified::Bad(anyhow::anyhow!(
-                "the ID token is signed with {other:?}, which Recess does not take"
-            )));
-        }
+    let Some(&(_, kty)) = ACCEPTED_ALGS.iter().find(|(alg, _)| *alg == header.alg) else {
+        return Err(Unverified::Bad(anyhow::anyhow!(
+            "the ID token is signed with {:?}, which Recess does not take",
+            header.alg
+        )));
     };
     let msg = &token.as_bytes()[..h.len() + 1 + p.len()];
     let fits: Vec<&Jwk> = keys
@@ -1107,6 +1117,32 @@ mod tests {
             verify_signature(&t3, &[k]),
             Err(Unverified::NoKey)
         ));
+    }
+
+    /// The accept list is the assertion (roadmap 00 phase A): a change to it fails here first,
+    /// and has to be made on purpose, with the post-quantum rule in hand.
+    #[test]
+    fn only_the_listed_algorithms_are_taken() {
+        let listed: Vec<&str> = ACCEPTED_ALGS.iter().map(|(alg, _)| *alg).collect();
+        assert_eq!(
+            listed,
+            ["RS256", "RS384", "RS512", "ES256", "ES384", "EdDSA"]
+        );
+
+        // With no key at all, a listed algorithm gets as far as looking for one; anything else
+        // is refused outright, before a key could matter.
+        let with = |alg: &str| verify_signature(&signed(alg, "k", &base(), |_| vec![1; 32]), &[]);
+        for alg in &listed {
+            assert!(matches!(with(alg), Err(Unverified::NoKey)), "{alg}");
+        }
+        let (_, k) = es256();
+        for alg in [
+            "none", "None", "NONE", "", "HS256", "HS384", "HS512", "PS256", "PS384", "PS512",
+            "ES512", "ES256K", "RS1", "rs256", "RSA1_5", "dir",
+        ] {
+            assert!(matches!(with(alg), Err(Unverified::Bad(_))), "{alg:?}");
+            assert!(!verify_with_key(alg, &k, b"m", &[1; 64]), "{alg:?}");
+        }
     }
 
     #[test]

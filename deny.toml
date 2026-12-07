@@ -23,9 +23,19 @@ confidence-threshold = 0.9
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
+# Only a crypto library that has ML-KEM and ML-DSA: aws-lc-rs, directly or through rustls
+# (.claude/rules/post-quantum-crypto.md, roadmap 00). `make check-pqc` holds the same list.
 deny = [
   { name = "openssl-sys", reason = "rustls only" },
+  { name = "openssl", reason = "rustls only" },
+  { name = "native-tls", reason = "rustls only" },
   { name = "ring", reason = "aws-lc-rs is the only rustls provider, as in mediatore" },
+  { name = "p256", reason = "classical key agreement and signatures: aws-lc-rs only" },
+  { name = "p384", reason = "classical key agreement and signatures: aws-lc-rs only" },
+  { name = "ed25519-dalek", reason = "classical signatures: aws-lc-rs only" },
+  { name = "x25519-dalek", reason = "classical key agreement: aws-lc-rs only" },
+  { name = "rsa", reason = "classical signatures: aws-lc-rs only" },
+  { name = "jsonwebtoken", reason = "ID tokens are verified in src/signin.rs on aws-lc-rs" },
 ]
 
 [sources]
