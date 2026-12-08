@@ -61,7 +61,7 @@ const AUD_ROWS = 5, AUD_SX = 16, AUD_DY = 4.2;
 // ------------------------------------------------------------------------------ the data
 
 // Every kind the stream carries, by the server's name for it.
-const KINDS = ['sandbox', 'vm', 'pool', 'policy', 'ceiling', 'egress', 'entry', 'envelope', 'segment', 'node', 'floor', 'machine', 'provider', 'host'];
+const KINDS = ['sandbox', 'vm', 'pool', 'policy', 'ceiling', 'egress', 'entry', 'envelope', 'segment', 'node', 'floor', 'machine', 'provider', 'host', 'count'];
 const S = Object.fromEntries(KINDS.map((k) => [k, new Map()]));
 S.notes = {};
 const inbox = [];
@@ -71,6 +71,7 @@ let stamp = 0; // bumped on each applied change, so open details re-render
 function apply(m) {
   if (m.op === 'snapshot') {
     for (const k of KINDS) S[k].clear();
+    S.ready = true;
     S.notes = { ...(m.notes || {}) };
     for (const it of m.items || []) put(it.kind, it.key, it.obj);
   } else if (m.op === 'put') put(m.kind, m.key, m.obj);
@@ -404,7 +405,14 @@ function node(key, kind) {
   return n;
 }
 // The base stations, where they stand in every view.
-const BASE = [['issuer', 'issuer', ST.issuer], ['broker', 'broker', ST.broker], ['api', 'api', ST.api], ['vault', 'vault', ST.vault], ['openbao', 'openbao', ST.bao], ['spire', 'spire', ST.spire]];
+// The board (below) hangs high west of the stations, over the road from the issuer; the small
+// sheets, one per major component, in a row east of it, 23 apart: from the opening camera
+// that is a sheet's width and a gap. None is tied to what it speaks of: each
+// floats free, and moves as a station does.
+const BOARD_AT = [-8, 21, -10];
+const SHEETS_AT = { 'sheet/api': [27, 22, -10], 'sheet/secrets': [50, 22, -10], 'sheet/openbao': [73, 22, -10], 'sheet/spire': [96, 22, -10] };
+const BASE = [['issuer', 'issuer', ST.issuer], ['broker', 'broker', ST.broker], ['api', 'api', ST.api], ['vault', 'vault', ST.vault], ['openbao', 'openbao', ST.bao], ['spire', 'spire', ST.spire], ['board', 'board', BOARD_AT],
+  ...Object.entries(SHEETS_AT).map(([key, p]) => [key, 'sheet', p])];
 const BASE_AT = new Map(BASE.map(([key, , p]) => [key, p]));
 // What a Ctrl-drag of a node moves (the layout, theatre.js): a base station itself; an agent,
 // its namespace's plot; a pool, or a VM in one, its namespace's yard, with every rack and VM
@@ -737,7 +745,7 @@ function label(n, cls) {
 function setLabel(l, title, detail, cls) {
   if (l.title !== title) { l.b.textContent = title; l.title = title; l.w = 0; }
   if (l.detail !== detail) { l.i.textContent = detail; l.detail = detail; l.w = 0; }
-  if (cls != null && l.cls !== cls) { l.el.className = `lbl ${cls}`; l.cls = cls; }
+  if (cls != null && l.cls !== cls) { l.el.className = `lbl ${cls}${l.panel ? ' panel' : ''}`; l.cls = cls; }
 }
 const hostLabels = [];
 // A label beside its point, or centred under it (`under`).
@@ -751,7 +759,7 @@ function placeLabel(l, p, show, alpha = 1, under = false) {
   if (!l.w) l.w = l.el.offsetWidth || 80;
   const lx = clamp(under ? x - l.w / 2 : x + 12, 8, Math.max(8, W - l.w - 8));
   // Written only when they change: a style write per label per frame is a style recalculation.
-  const tf = `translate(${Math.round(lx)}px, ${Math.round(under ? y + 2 : y - 10)}px)`, op = clamp(fog(c[2]) * 1.2 * alpha, 0.25, 1).toFixed(2);
+  const tf = `translate(${Math.round(lx)}px, ${Math.round(under ? y + 2 : y - 10)}px)`, op = l.open ? '1.00' : clamp(fog(c[2]) * 1.2 * alpha, 0.25, 1).toFixed(2); // an open panel: no fog
   if (l.tf !== tf) { l.el.style.transform = tf; l.tf = tf; }
   if (l.op !== op || l.shown !== true) { l.el.style.opacity = op; l.op = op; }
   if (l.shown !== true) l.el.style.pointerEvents = '';
@@ -769,7 +777,7 @@ function baseLabel(n) {
     case 'issuer': { const is = issuersSeen(); return ['OIDC issuer', is.length === 1 ? is[0] : is.length ? `${is.length} issuers` : 'who the agents are', 'ident', [1.6, 1.2, 0]]; }
     case 'broker': return ['broker', 'mediatore', '', [2.2, 0.8, 0]];
     case 'api': return ['Kubernetes API', `${S.sandbox.size} AgentSandbox${S.sandbox.size === 1 ? '' : 'es'}`, '', [2.2, 1.2, 0]];
-    case 'vault': return ['Secrets', sealed ? `${sealed} sealed` : 'sealed at rest', 'seal', [0.9, 0.9, 0]];
+    case 'vault': return ['Kube Secrets', sealed ? `${sealed} sealed` : 'sealed at rest', 'seal', [0.9, 0.9, 0]];
     case 'openbao': return ['OpenBao', sealed ? `transit key · ${sealed} envelope${sealed === 1 ? '' : 's'}` : 'transit key', 'seal', [1.1, 1.0, 0]];
     case 'spire': {
       const vms = [...S.vm.keys()].filter(attestedVm).length;
@@ -780,6 +788,9 @@ function baseLabel(n) {
     default: return null;
   }
 }
+// The common components' labels carry their mark (theatre.js panelize); their numbers are on
+// the sheets.
+const PANEL_MARK = { api: 'kube', openbao: 'openbao', spire: 'spire', vault: 'secrets' };
 function poolCounts(r) {
   const c = { claimed: 0, warm: 0, booting: 0, off: 0 };
   for (const k of r.ms) { const s = memberState(k); if (c[s] != null) c[s]++; }
@@ -798,7 +809,7 @@ function updateLabels() {
     const base = baseLabel(n);
     if (base) {
       const [title, detail, cls, off] = base;
-      if (!n.label) n.label = label(n, cls);
+      if (!n.label) { n.label = label(n, cls); if (PANEL_MARK[n.kind]) panelize(n.label, PANEL_MARK[n.kind]); }
       n.label.key = n.key;
       setLabel(n.label, title, detail, cls);
       placeLabel(n.label, add(n.pos, off), true);
@@ -980,13 +991,14 @@ function frame(now) {
   ctx.clearRect(0, 0, W, H);
   lines(floor.pts, floor.edges, C.dim, 0.35, 1, { focus: false });
   drawScene(dt);
+  const counting = drawSheets();
   updateLabels();
   flushOutput();
   const pending = stamp !== shownStamp && view.sel;
   if (pending && clock - shownAt > 0.5) renderDetails();
   // Another frame only while something moves: nodes or the camera easing, packets in flight, a
   // change from the server not yet shown, or the details waiting for their next refresh.
-  return moving || packets.length > 0 || inbox.length > 0 || dirty || !!(stamp !== shownStamp && view.sel);
+  return moving || counting || packets.length > 0 || inbox.length > 0 || dirty || !!(stamp !== shownStamp && view.sel);
 }
 
 // A raised arc from a to b, as points.
@@ -1240,6 +1252,58 @@ function drawScene(dt) {
     const tt = p.bad && p.t > 1 ? 2 - p.t : p.t;
     draw(SHAPES.pkt, arc(add(from.pos, [0, CAGE_TOP, 0]), to, 2.2, clamp(tt)), p.bad ? C.bad : C.carrier, 0.95, { ry: t * 4 });
   }
+}
+
+// ------------------------------------------------------------------------------ the board and sheets
+
+// The board and the small sheets (theatre.js): how much there is, at a glance. Each number says
+// where it is from (its details, a click away): the cluster's size is counted for you by the
+// API server (census.rs: one item asked for, the rest counted, every 15 s; Secrets by type,
+// paged as metadata); the sealed envelopes are the Secrets this view watches; SPIRE's are worked
+// out from the VMs, the SandboxNodes and the entries. Recess cannot reach OpenBao or the SPIRE
+// server themselves, so they say only what the cluster shows of them.
+const countOf = (id) => {
+  const c = S.count.get(`count/${id}`);
+  return { n: c?.n, why: c?.why || (S.notes.cluster ? 'the cluster is not reachable' : 'not counted yet') };
+};
+// Until the first picture is in, nothing is known: no number, not a zero.
+const seenN = (n, note) => (S.ready && !note ? n : undefined);
+function openbaoCells() {
+  const agents = [...S.sandbox.values()].filter((o) => envelopesOf(o).length).length;
+  return [
+    { id: 'sealed', label: 'sealed envelopes', n: seenN(envelopeCount(), S.notes.envelope), why: S.notes.envelope || 'not read yet', how: 'seen: the sealed Secrets, as metadata' },
+    { id: 'agents', label: 'agents sealed', n: seenN(agents, S.notes.envelope), why: S.notes.envelope || 'not read yet', how: 'seen: the agents with an envelope' },
+  ];
+}
+function spireCells() {
+  return [
+    { id: 'attested', label: 'attestations', n: seenN([...S.vm.keys()].filter(attestedVm).length, S.notes.vm), why: S.notes.vm || 'not read yet', how: 'derived: live VMs whose SPIRE agent attested (SandboxNode, node entry or GuestReady)' },
+    { id: 'identities', label: 'entries set', n: seenN(entriesSetCount(), S.notes.entry), why: S.notes.entry || 'not read yet', how: 'seen: ClusterStaticEntries with status.set' },
+  ];
+}
+// The board: per station, its cells.
+function boardFacts() {
+  return [
+    { key: 'api', ...apiSheet(countOf) },
+    { key: 'openbao', title: 'OpenBao', color: C.seal, foot: 'engines, secrets: not readable', cells: openbaoCells().slice(0, 1) },
+    { key: 'spire', title: 'SPIRE', color: C.spire, cells: spireCells() },
+  ];
+}
+// The small sheets, one per major component: what each says, by its key.
+const SHEET_SPECS = {
+  'sheet/api': () => apiSheet(countOf),
+  'sheet/secrets': () => secretsSheet(countOf),
+  'sheet/openbao': () => ({ title: 'OpenBao', color: C.seal, cols: 2, cells: openbaoCells(),
+    rows: [['key', 'transit, per sandbox', 'design'], ['login', 'Kubernetes auth', 'design']], foot: 'engines, secrets: not readable' }),
+  'sheet/spire': () => ({ title: 'SPIRE', color: C.spire, cols: 2, cells: spireCells() }),
+};
+function drawSheets() {
+  let busy = drawClusterBoard(nodes.get('board')?.pos, boardFacts(), { picked: view.sel === 'board', ready: S.ready, t: clock });
+  for (const [key, spec] of Object.entries(SHEET_SPECS)) {
+    const n = nodes.get(key);
+    busy = drawSheet(key, n?.pos, spec(), { picked: view.sel === key, ready: S.ready, t: clock }) || busy;
+  }
+  return busy;
 }
 
 // ------------------------------------------------------------------------------ the bar and caption
@@ -1605,7 +1669,7 @@ const PANELS = {
   vault: () => {
     const kinds = new Map();
     for (const e of sealedSecrets()) { const k = envelopeKind(e).replace(/ \(.*\)$/, ''); kinds.set(k, (kinds.get(k) || 0) + 1); }
-    const out = [el('div', 'kicker', 'Secrets'), el('h2', null, 'Secrets vault'),
+    const out = [el('div', 'kicker', 'Kube Secrets'), el('h2', null, 'Kube Secrets vault'),
       el('p', 'lede', 'The broker\'s namespace: every credential at rest, each an envelope OpenBao\'s transit key sealed. This view reads their names, labels and annotations, never their data.'),
       dl([...kinds.entries()])];
     if (S.notes.envelope) out.push(note(`not readable: ${S.notes.envelope}`));
@@ -1635,6 +1699,30 @@ const PANELS = {
       el('h3', null, 'How a guest gets its identities'), dl(DESIGN.spire.attestation),
       el('h3', null, 'Its CA'), dl(DESIGN.spire.ca)];
   },
+
+  // The board: every number on it, with where it is from, and what changed while you watched.
+  board: () => {
+    const out = [el('div', 'kicker', 'Cluster'), el('h2', null, 'The board'),
+      el('p', 'lede', 'How much there is, at a glance, over the stations it speaks of. Every number is read with your own access: one you may not read is left out, and the reason is here.')];
+    for (const s of boardFacts()) {
+      out.push(el('h3', null, s.title));
+      const t = el('table', 'routes board');
+      for (const c of s.cells) {
+        const tr = el('tr');
+        tr.append(el('td', null, c.label), el('td', 'n', c.n == null ? 'none' : String(c.n)), el('td', 'via', c.n == null ? c.why : c.how));
+        t.append(tr);
+      }
+      out.push(t);
+      if (s.key === 'openbao') out.push(note('Not on the board: its secret engines and how many secrets they hold. Recess cannot reach OpenBao; what it sees is the envelopes its transit key sealed.'));
+      if (s.key === 'spire') out.push(note('Recess cannot ask the SPIRE server who has attested: this is the VMs the cluster shows as attested, and the entries the Controller Manager reports as set.'));
+    }
+    out.push(el('h3', null, 'Last changes'));
+    out.push(BOARD.log.length ? dl(BOARD.log.map((e) => [hhmmss(e.at), `${e.label}: ${e.from} to ${e.to}`])) : note('None since this page opened.'));
+    return out;
+  },
+
+  // A small sheet: each of its numbers and rows, with where it is from.
+  sheet: (n) => sheetDetails(SHEET_SPECS[n.key]()),
 
   openbao: () => {
     const holding = agents().filter((a) => !a.gone && envelopesOf(a.obj).length);
@@ -1749,6 +1837,13 @@ function select(key) {
       // With the agents it holds something for.
       view.goal = mix(n.goal, fit.center, 0.45);
       view.dist = fit.dist * 0.75;
+    } else if (n.kind === 'board') {
+      // The whole of it, with the stations it speaks of.
+      view.goal = mix(n.goal, ST.bao, 0.35);
+      view.dist = 60;
+    } else if (n.kind === 'sheet') {
+      view.goal = n.goal.slice();
+      view.dist = 24;
     } else if (n.kind === 'pool' || n.kind === 'yard') {
       view.goal = [n.info.x0 + n.info.w / 2, 0, n.info.z0 + n.info.d / 2 - 3];
       view.dist = Math.max(18, n.info.w * 1.6);
@@ -1771,7 +1866,10 @@ function pickAt(x, y) {
     const d = Math.hypot(px - x, py - y);
     if (d < bd) { bd = d; best = n.key; }
   }
-  return best;
+  // The board is picked anywhere on its sheet, when nothing nearer the pointer is.
+  const q = BOARD.quad;
+  if (!best && q && x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3]) best = 'board';
+  return best || sheetAt(x, y);
 }
 
 function bind() {

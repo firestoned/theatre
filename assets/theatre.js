@@ -407,6 +407,400 @@ const BASE_EDGES = {
   pki: () => [add(ST.bao, [0, 0.8, 0]), add(ST.spire, [0, -1.4, 0])],
 };
 
+// ------------------------------------------------------------------------------ wired panels
+
+// A station's label as a panel: its mark and name on top, a fine line under them (the label's
+// detail), a bar, then rows of what is known about it. The marks are the 3D shapes drawn flat
+// (the heptagon and helm, the bao bun, the spire), in a 24-unit box centred on 0, stroked in the
+// label's colour.
+const MARKS = {
+  kube: () => {
+    const at = (i, r) => { const a = -Math.PI / 2 + (i / 7) * Math.PI * 2; return `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`; };
+    const hept = Array.from({ length: 7 }, (_, i) => at(i, 10.8));
+    const spokes = Array.from({ length: 7 }, (_, i) => `M${at(i, 1.7)}L${at(i, 7.6)}`).join('');
+    return [['path', `M${hept.join('L')}Z`], ['circle', 0, 0, 5.2], ['circle', 0, 0, 1.7], ['path', spokes]];
+  },
+  openbao: () => {
+    // BAO_PROFILE, flattened: its outline, three pleats from the knot, two eyes and a smile.
+    const y = (h) => (-(h - 0.17) * 10).toFixed(2), x = (r) => (r * 10).toFixed(2);
+    const side = BAO_PROFILE.map(([r, h]) => `${x(r)} ${y(h)}`);
+    const left = BAO_PROFILE.map(([r, h]) => `-${x(r)} ${y(h)}`).reverse();
+    return [
+      ['path', `M${[...left, ...side].join('L')}Z`],
+      ['path', `M0 ${y(0.9)}Q-3.5 ${y(0.78)} -5.2 ${y(0.42)}M0 ${y(0.9)}Q0.8 ${y(0.7)} 0 ${y(0.4)}M0 ${y(0.9)}Q3.8 ${y(0.84)} 5.2 ${y(0.42)}`],
+      ['circle', -3, y(0.1), 0.85], ['circle', 3, y(0.1), 0.85],
+      ['path', `M-2.4 ${y(-0.16)}Q0 ${y(-0.4)} 2.4 ${y(-0.16)}`],
+    ];
+  },
+  // The Secrets vault: its door, the dial on it, and the handle.
+  secrets: () => [
+    ['path', 'M-9.5 -9.5H9.5V9.5H-9.5ZM-7.5 -7.5H7.5V7.5H-7.5Z'],
+    ['circle', 0, 0, 3.6], ['circle', 0, 0, 1],
+    ['path', 'M0 -3.6V-5.4M3.6 0H5.4M0 3.6V5.4M-3.6 0H-5.4'],
+  ],
+  spire: () => [
+    ['path', 'M0 -8.5L-7.5 9.5H7.5ZM0 -8.5L-2.6 9.5M0 -8.5L2.6 9.5'],
+    ['ellipse', 0, 2.6, 5, 1.3],
+    ['path', 'M0 -11.8L1.2 -10.4L0 -9L-1.2 -10.4Z'],
+  ],
+};
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function markSvg(kind) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '-12 -12 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const attrs = { path: ['d'], circle: ['cx', 'cy', 'r'], ellipse: ['cx', 'cy', 'rx', 'ry'] };
+  for (const [tag, ...v] of MARKS[kind]()) {
+    const e = document.createElementNS(SVG_NS, tag);
+    attrs[tag].forEach((a, i) => e.setAttribute(a, v[i]));
+    svg.append(e);
+  }
+  return svg;
+}
+// Turn a label ({ el, b, i }) into a panel: the name beside its mark, the detail under them as
+// the fine line, then a bar and the rows (setRows).
+function panelize(l, mark) {
+  const head = document.createElement('div'), bar = document.createElement('div'), dl = document.createElement('dl');
+  head.className = 'ph';
+  bar.className = 'pbar';
+  if (mark) head.append(markSvg(mark));
+  head.append(l.b);
+  l.el.prepend(head);
+  l.el.append(bar, dl);
+  l.el.classList.add('panel');
+  Object.assign(l, { panel: true, dl, rowsKey: '' });
+  return l;
+}
+// A panel stands folded (its mark, name and fine line, about a label's size) and opens to its
+// bar and rows when hovered, picked or come up close: open on all of them at once, the rows
+// would cover the scene.
+const PANEL_NEAR = 9;
+function foldPanel(l, open) {
+  if (l.open === open) return;
+  l.open = open;
+  l.el.classList.toggle('open', open);
+  l.w = 0;
+}
+// The rows, [name, value, tag], as the drill-downs tag their facts (seen, reported, derived,
+// design); a row with no value is left out. Labels are refreshed every frame: the DOM is
+// written only when the text changes.
+function setRows(l, rows) {
+  const shown = rows.filter(([, v]) => v != null && v !== '');
+  const key = shown.map(([k, v, t]) => `${k}\u0001${v}\u0001${t || ''}`).join('\u0002');
+  if (key === l.rowsKey) return;
+  l.rowsKey = key;
+  l.w = 0;
+  l.dl.replaceChildren(...shown.flatMap(([k, v, t]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = k;
+    dd.textContent = String(v);
+    if (t) dd.dataset.tag = t;
+    return [dt, dd];
+  }));
+}
+
+// ------------------------------------------------------------------------------ boards and sheets
+
+// Sheets of light that float free in the theatre: the board (how much there is of everything,
+// at a glance, and what just changed) and a small sheet per major component (the Kubernetes
+// API, its Secrets, OpenBao, SPIRE). None is tied to a station by a line: each stands where it
+// was put, and moves as a station does (Ctrl- or Option-drag). Each stands square to the
+// camera, leaning back to it; its text is drawn on its plane, so it leans with it. Up close it
+// is its own size in the world; from further off it is drawn larger, so it never gets too small
+// to read, about its own middle.
+//
+// A number runs to a new value (a tween, so the frames stop with it), and the change stays
+// marked for a while, let go on the slow beat. The views say what each number is and where it
+// is from; a number not known yet is `undefined` (drawn as --), never a zero.
+const BOARD = { w: 8.6, h: 6.9, cells: new Map(), log: [], quad: null, font: '' };
+const BOARD_RUN = 0.7; // seconds a number takes to reach its new value
+const BOARD_MARK_MS = 20000; // how long a change stays marked
+const BOARD_LOG = 3;
+const BOARD_MIN_PX = 350;
+const SHEET_W = 4.6;
+// A small sheet's size in the world, per unit of its plane, and the least it is drawn on screen.
+// It is enlarged far less than the board: they stand apart by more than their size, and a
+// sheet blown up from far off would cover its neighbours.
+const SHEET_SCALE = 1.6;
+const SHEET_MIN_PX = 150;
+// Each small sheet's numbers as they run, and where it is on screen: key -> { cells, quad, z }.
+const SHEETS = new Map();
+// Where a sheet shown on hover stands on screen, this frame: a view's labels under it step aside,
+// as they are drawn over the canvas and would cross its text.
+const SHEET_COVER = { quad: null };
+const coveredBy = (x0, y0, x1, y1) => { const q = SHEET_COVER.quad; return !!q && x1 > q[0] && x0 < q[2] && y1 > q[1] && y0 < q[3]; };
+const hhmmss = (ms) => new Date(ms).toTimeString().slice(0, 8);
+
+// A cell's number as drawn now (at clock `t`): running to its value; true while it still runs.
+// A change after the first reading is marked, and kept in `log` when there is one.
+function runCell(cells, log, c, now, t) {
+  let st = cells.get(c.id);
+  if (c.n == null) { if (st) st.known = false; return [null, false, st]; }
+  if (!st) { st = { from: 0, to: c.n, t0: t, delta: 0, at: 0, known: true }; cells.set(c.id, st); }
+  else if (st.to !== c.n) {
+    const shown = st.from + (st.to - st.from) * easeOut(clamp((t - st.t0) / BOARD_RUN));
+    if (log) {
+      log.unshift({ label: c.label, from: st.to, to: c.n, at: now });
+      log.length = Math.min(log.length, BOARD_LOG);
+    }
+    Object.assign(st, { from: shown, delta: c.n - st.to, to: c.n, t0: t, at: now });
+  }
+  st.known = true;
+  const u = REDUCED ? 1 : clamp((t - st.t0) / BOARD_RUN);
+  return [Math.round(st.from + (st.to - st.from) * easeOut(u)), u < 1, st];
+}
+
+// The plane of a sheet `w` wide at pos: null when the camera is too close to it. Its width lies
+// along the camera's own right, so its lines of text run level on screen; it leans back most of
+// the way to face a camera above it, so it is not read from under its chin. `minPx` is the
+// width it keeps on screen.
+function sheetPlane(pos, w, minPx, scale = 1) {
+  const c0 = toCam(pos);
+  if (c0[2] < 4) return null;
+  const k = Math.max(scale, minPx / (w * cam.F / c0[2]));
+  const bx = norm([cam.r[0], 0, cam.r[2]]), by = norm(mix([0, 1, 0], cam.u, 0.8)), bz = cross(bx, by);
+  const at3 = (x, y, z = 0) => add(pos, add(mul(bx, x * k), add(mul(by, y * k), mul(bz, z * k))));
+  const dim = fog(c0[2]);
+  if (!BOARD.font) BOARD.font = getComputedStyle(document.body).getPropertyValue('--mono').trim() || 'ui-monospace, Menlo, monospace';
+  // Text on the plane at (x, y): `size` is the height of its letters, in the world's units.
+  const text = (str, x, y, size, color, alpha, o = {}) => {
+    const c = toCam(at3(x, y));
+    if (c[2] <= NEAR) return;
+    const p = proj(c), px = proj(toCam(at3(x + 1, y))), py = proj(toCam(at3(x, y + 1)));
+    ctx.save();
+    ctx.transform(px[0] - p[0], px[1] - p[1], p[0] - py[0], p[1] - py[1], p[0], p[1]);
+    ctx.scale(size / 100, size / 100);
+    ctx.font = `${o.weight || 600} 100px ${BOARD.font}`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${o.track ?? 10}px`;
+    ctx.textAlign = o.align || 'left';
+    ctx.textBaseline = 'middle';
+    if (o.glow) { ctx.shadowColor = rgba(color, 0.9 * dim); ctx.shadowBlur = 10; }
+    ctx.fillStyle = rgba(color, alpha * dim);
+    ctx.fillText(str, 0, 0);
+    ctx.restore();
+  };
+  const rule = (x0, y0, x1, y1, color, alpha, width = 1, o = {}) => lines([at3(x0, y0), at3(x1, y1)], [[0, 1]], color, alpha, width, { focus: false, ...o });
+  return { at3, text, rule, dim, z: c0[2], k, up: by };
+}
+
+// The sheet itself, hw by hh about its middle: a faint fill, its scan lines, a frame with
+// heavier corners, and a second frame a little behind it, so it has depth when the camera rises
+// or falls; `solid`, dark glass under it, for a sheet over the scene. Returns its box on screen,
+// for picking.
+function sheetFrame(P, hw, hh, color, picked, solid = false) {
+  const { at3, dim } = P;
+  const corners = [at3(-hw, hh), at3(hw, hh), at3(hw, -hh), at3(-hw, -hh)];
+  const cs = corners.map(toCam);
+  let quad = null;
+  if (cs.every((c) => c[2] > NEAR)) {
+    const ps = cs.map(proj);
+    quad = [Math.min(...ps.map((p) => p[0])), Math.min(...ps.map((p) => p[1])), Math.max(...ps.map((p) => p[0])), Math.max(...ps.map((p) => p[1]))];
+    ctx.beginPath();
+    ps.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.closePath();
+    if (solid) { ctx.fillStyle = 'rgba(5,8,15,0.93)'; ctx.fill(); }
+    ctx.fillStyle = rgba(color, (picked ? 0.075 : 0.05) * dim);
+    ctx.fill();
+  }
+  const scan = { pts: [], edges: [] };
+  for (let y = -hh + 0.2; y < hh; y += 0.2) { const o = scan.pts.length; scan.pts.push(at3(-hw, y), at3(hw, y)); scan.edges.push([o, o + 1]); }
+  lines(scan.pts, scan.edges, color, 0.07, 1, { focus: false });
+  lines(corners, chain(4, true), color, picked ? 0.75 : 0.45, 1, { glow: picked });
+  lines([at3(-hw, hh, -0.5), at3(hw, hh, -0.5), at3(hw, -hh, -0.5), at3(-hw, -hh, -0.5)], chain(4, true), color, 0.14, 1, { focus: false });
+  const arm = Math.min(0.55, hh * 0.3), br = [];
+  for (const [sx, sy] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) br.push(at3(sx * (hw - arm), sy * hh), at3(sx * hw, sy * hh), at3(sx * hw, sy * (hh - arm)));
+  lines(br, [[0, 1], [1, 2], [3, 4], [4, 5], [6, 7], [7, 8], [9, 10], [10, 11]], color, 0.95, 2, { glow: true });
+  return quad;
+}
+
+// One number in a cell cw wide at (cx, y): its digits, smaller when there are too many for its
+// width, its label under them, by how much it just changed, and a bar that runs out as the
+// digits reach the new value. True while it still runs.
+function sheetNumber(P, cells, log, c, cx, y, cw, color, now, t, big = 0.85) {
+  const [shown, running, st] = runCell(cells, log, c, now, t);
+  const fresh = !!st?.at && now - st.at < BOARD_MARK_MS;
+  const digits = shown == null ? '--' : String(shown), size = Math.min(big, (cw - 0.6) / (digits.length * 0.6));
+  if (shown == null) P.text(digits, cx, y - 0.95 * big / 0.85, size, C.muted, 0.55, { track: 0, weight: 300 });
+  else P.text(digits, cx, y - 0.95 * big / 0.85, size, fresh ? C.ink : color, 1, { track: 0, weight: 300, glow: true });
+  P.text(c.label.toUpperCase(), cx, y - 1.63 * big / 0.85, 0.2 * Math.max(0.85, big / 0.85), C.muted, 0.95, { track: 12 });
+  if (fresh && st.delta && shown != null) P.text(`${st.delta > 0 ? '+' : '-'}${Math.abs(st.delta)}`, cx + digits.length * 0.6 * size + 0.12, y - 0.72 * big / 0.85, 0.22, st.delta > 0 ? C.ok : C.carrier, 0.95, { track: 4, weight: 700 });
+  if (running) {
+    const u = clamp((t - st.t0) / BOARD_RUN);
+    P.rule(cx, y - 1.4 * big / 0.85, cx + (cw - 0.35) * easeOut(u), y - 1.4 * big / 0.85, C.ink, 1 - u, 1.6, { glow: true });
+  }
+  return running;
+}
+
+// The board at pos, from `facts` ([api, openbao, spire], each { title, color, cells, foot }):
+// the Kubernetes API across the top, OpenBao and SPIRE side by side under it, and the last
+// changes at its foot. o: { picked, ready, t }. True while a number still runs.
+function drawClusterBoard(pos, facts, o) {
+  BOARD.quad = null;
+  const hw = BOARD.w / 2, hh = BOARD.h / 2;
+  const P = pos && sheetPlane(pos, BOARD.w, Math.min(BOARD_MIN_PX, W * 0.27));
+  if (!P) return false;
+  const now = Date.now();
+  BOARD.quad = sheetFrame(P, hw, hh, C.wire, o.picked);
+
+  // The head: what it is, and when it last changed.
+  const L = -hw + 0.4, top = hh - 0.4;
+  P.text('RECESS', L, top, 0.24, C.ink, 0.95, { track: 22 });
+  P.text('CLUSTER', L + 1.4, top, 0.24, C.wire, 0.8, { track: 22 });
+  const last = BOARD.log[0];
+  P.text(last ? `LAST CHANGE ${hhmmss(last.at)}` : o.ready ? 'LIVE' : 'WAITING', hw - 0.4, top, 0.19, last && now - last.at < BOARD_MARK_MS ? C.ink : C.muted, 0.9, { align: 'right', track: 12 });
+  P.rule(-hw, hh - 0.75, hw, hh - 0.75, C.wire, 0.35);
+
+  const [api, bao, spire] = facts;
+  const parts = [{ s: api, x: L, y: 2.35, w: 7.8 }, { s: bao, x: L, y: -0.05, w: 3.3 }, { s: spire, x: L + 3.7, y: -0.05, w: 4.1 }];
+  P.rule(L, 0.3, hw - 0.4, 0.3, C.wire, 0.18);
+  P.rule(L + 3.5, -0.2, L + 3.5, -2.15, C.wire, 0.22);
+  let busy = false;
+  for (const { s, x, y, w } of parts) {
+    const cw = w / s.cells.length;
+    P.text(s.title.toUpperCase(), x, y, 0.24, s.color, 0.95, { track: 18, weight: 700 });
+    P.rule(x, y - 0.25, x + w, y - 0.25, s.color, 0.4);
+    s.cells.forEach((c, ci) => { busy = sheetNumber(P, BOARD.cells, BOARD.log, c, x + cw * ci, y, cw, s.color, now, o.t) || busy; });
+    if (s.foot) P.text(s.foot.toUpperCase(), x, y - 2.0, 0.15, C.muted, 0.8, { track: 6 });
+  }
+
+  // The foot: the last changes, the newest first.
+  P.rule(-hw, -hh + 1.05, hw, -hh + 1.05, C.wire, 0.25);
+  const lineOf = (e) => `${e.label.toUpperCase()} ${e.from} > ${e.to}  ${hhmmss(e.at)}`;
+  if (!BOARD.log.length) P.text(o.ready ? 'NO CHANGE SINCE THIS PAGE OPENED' : 'WAITING FOR THE CLUSTER', L, -hh + 0.72, 0.19, C.muted, 0.8, { track: 10 });
+  BOARD.log.slice(0, 2).forEach((e, i) => P.text(lineOf(e), L, -hh + 0.72 - i * 0.38, 0.19, i || now - e.at >= BOARD_MARK_MS ? C.muted : C.ink, i ? 0.7 : 0.95, { track: 8 }));
+  return busy;
+}
+
+// A small sheet at pos, by `key`: { title, sub (a line under it), color, cells (numbers, `cols`
+// to a row), rows ([label, value, tag]: text, a design fact dimmer), foot }. o: { picked, ready,
+// t }, and for a sheet shown over what it speaks of while hovered: `above` (it stands that far
+// over pos, its foot there), `scale` and `minPx` (its size), `nopick` (it cannot be picked),
+// `cover` (solid, and the labels under it step aside).
+// True while a number still runs.
+const SHEET_CELL_H = 1.5, SHEET_ROW_H = 0.36;
+function sheetHeight(spec) {
+  const cellRows = Math.ceil((spec.cells || []).length / (spec.cols || 2));
+  const rows = (spec.rows || []).length;
+  return 0.85 + (spec.sub ? 0.3 : 0) + cellRows * SHEET_CELL_H + (rows ? 0.2 + rows * SHEET_ROW_H : 0) + (spec.foot ? 0.38 : 0) + 0.25;
+}
+function drawSheet(key, pos, spec, o) {
+  let state = SHEETS.get(key);
+  if (!state) { state = { cells: new Map(), quad: null, z: 0 }; SHEETS.set(key, state); }
+  state.quad = null;
+  const w = SHEET_W, h = sheetHeight(spec), hw = w / 2, hh = h / 2;
+  const scale = o.scale ?? SHEET_SCALE, minPx = o.minPx ?? Math.min(SHEET_MIN_PX, W * 0.12);
+  let P = pos && sheetPlane(pos, w, minPx, scale);
+  if (P && o.above != null) {
+    // Over pos; under it instead when that would put its head under the bar at the top.
+    const P0 = P, over = sheetPlane(add(pos, mul(P0.up, hh * P0.k + o.above)), w, minPx, scale);
+    const top = over && toCam(over.at3(0, hh));
+    P = top && top[2] > NEAR && proj(top)[1] >= 60 ? over : sheetPlane(add(pos, mul(P0.up, -(hh * P0.k + o.above))), w, minPx, scale);
+  }
+  if (!P) return false;
+  const now = Date.now(), col = spec.color, L = -hw + 0.32, R = hw - 0.32;
+  const quad = sheetFrame(P, hw, hh, col, o.picked, !!o.cover);
+  state.quad = o.nopick ? null : quad;
+  if (o.cover) SHEET_COVER.quad = quad;
+  state.z = P.z;
+
+  // The head: its name, and whether one of its numbers just changed.
+  let y = hh - 0.4;
+  P.text(spec.title.toUpperCase(), L, y, 0.25, col, 0.95, { track: 18, weight: 700 });
+  const fresh = [...state.cells.values()].reduce((m, st) => Math.max(m, st.at || 0), 0);
+  P.text(fresh && now - fresh < BOARD_MARK_MS ? hhmmss(fresh) : o.ready ? 'LIVE' : 'WAITING', R, y, 0.15, fresh && now - fresh < BOARD_MARK_MS ? C.ink : C.muted, 0.85, { align: 'right', track: 10 });
+  if (spec.sub) P.text(spec.sub.toUpperCase(), L, hh - 0.7, 0.14, C.muted, 0.9, { track: 8 });
+  y = hh - 0.68 - (spec.sub ? 0.3 : 0);
+  P.rule(-hw, y, hw, y, col, 0.4);
+
+  // The numbers, `cols` to a row.
+  let busy = false;
+  const cols = spec.cols || 2, cw = (R - L) / cols;
+  (spec.cells || []).forEach((c, i) => {
+    const cy = y - 0.08 - Math.floor(i / cols) * SHEET_CELL_H;
+    busy = sheetNumber(P, state.cells, null, c, L + cw * (i % cols), cy, cw, col, now, o.t, 0.62) || busy;
+  });
+  y -= Math.ceil((spec.cells || []).length / cols) * SHEET_CELL_H;
+
+  // The rows: a name, and its value at the right.
+  if ((spec.rows || []).length) {
+    P.rule(L, y + 0.05, R, y + 0.05, col, 0.18);
+    y -= 0.2;
+    for (const [label, value, tag] of spec.rows) {
+      y -= SHEET_ROW_H;
+      const none = value == null || value === '';
+      P.text(String(label).toUpperCase(), L, y + SHEET_ROW_H / 2, 0.15, C.muted, 0.95, { track: 10 });
+      P.text(none ? '--' : String(value).toUpperCase(), R, y + SHEET_ROW_H / 2, 0.16, none || tag === 'design' ? C.muted : C.ink, none ? 0.55 : tag === 'design' ? 0.6 : 0.95, { align: 'right', track: 6 });
+    }
+  }
+  if (spec.foot) P.text(spec.foot.toUpperCase(), L, -hh + 0.32, 0.13, C.muted, 0.8, { track: 6 });
+  return busy;
+}
+
+// What both views show the same way: the cluster's counts (the census, src/census.rs), as
+// `count(id)` gives them ({ n, why }). The Kubernetes API's sheet, and its Secrets' by type: the
+// well-known types are each counted, the rest is the total less them.
+const SECRET_TYPES = [
+  ['Opaque', 'opaque'],
+  ['kubernetes.io/service-account-token', 'service account tokens'],
+  ['kubernetes.io/tls', 'tls'],
+  ['kubernetes.io/dockerconfigjson', 'registry logins'],
+  ['helm.sh/release.v1', 'helm releases'],
+];
+const COUNTED_HOW = 'counted by the API server, as you';
+function apiSheet(count) {
+  return { title: 'Kubernetes API', color: C.wire, cols: 3,
+    cells: ['nodes', 'namespaces', 'pods', 'secrets', 'configmaps'].map((id) => ({ id, label: id, ...count(id), how: COUNTED_HOW })) };
+}
+function secretsSheet(count) {
+  const total = count('secrets');
+  const types = SECRET_TYPES.map(([t, label]) => [label, count(`secrets:${t}`).n]);
+  const known = total.n != null && types.every(([, n]) => n != null);
+  const other = known ? Math.max(0, total.n - types.reduce((a, [, n]) => a + n, 0)) : null;
+  return { title: 'Kube Secrets', color: C.seal, cols: 1,
+    cells: [{ id: 'secrets', label: 'secrets', ...total, how: COUNTED_HOW }],
+    rows: [...types.map(([label, n]) => [label, n, 'seen']), ['other', other, 'derived']],
+    foot: 'by type: metadata only, no data read' };
+}
+
+// A picked sheet's details, in both views: each number with where it is from, then its rows.
+const mkEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function sheetTable(s) {
+  const t = mkEl('table', 'routes board');
+  const row = (label, v, via) => { const tr = mkEl('tr'); tr.append(mkEl('td', null, label), mkEl('td', 'n', v == null ? 'none' : String(v)), mkEl('td', 'via', via)); t.append(tr); };
+  for (const c of s.cells || []) row(c.label, c.n, c.n == null ? c.why : c.how);
+  for (const [label, v, tag] of s.rows || []) row(label, v, tag === 'design' ? 'by design' : tag === 'derived' ? 'derived: the total less the rest' : 'counted by the API server, as you');
+  return t;
+}
+function sheetDetails(s) {
+  const out = [mkEl('div', 'kicker', 'Sheet'), mkEl('h2', null, s.title),
+    mkEl('p', 'lede', 'How much there is of it, read with your own access. It floats free of what it speaks of: Ctrl- or Option-drag it where you want it, and it stays there.'), sheetTable(s)];
+  if (s.foot) out.push(mkEl('p', 'note', s.foot));
+  return out;
+}
+// The board's details: each part's numbers, and the last changes.
+function boardDetails(facts) {
+  const out = [mkEl('div', 'kicker', 'Cluster'), mkEl('h2', null, 'The board'),
+    mkEl('p', 'lede', 'How much there is, at a glance. Every number is read with your own access: one you may not read is left out, and the reason is here. It floats free: Ctrl- or Option-drag it where you want it.')];
+  for (const f of facts) {
+    out.push(mkEl('h3', null, f.title), sheetTable(f));
+    if (f.foot) out.push(mkEl('p', 'note', f.foot));
+  }
+  out.push(mkEl('h3', null, 'Last changes'));
+  if (!BOARD.log.length) out.push(mkEl('p', 'note', 'None since this page opened.'));
+  for (const e of BOARD.log) out.push(mkEl('p', 'note', `${hhmmss(e.at)}  ${e.label}: ${e.from} to ${e.to}`));
+  return out;
+}
+
+// The sheet under the pointer (x, y): the nearest whose box holds it, or null.
+function sheetAt(x, y) {
+  let best = null, bz = Infinity;
+  for (const [key, st] of SHEETS) {
+    const q = st.quad;
+    if (q && x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3] && st.z < bz) { best = key; bz = st.z; }
+  }
+  return best;
+}
+
 // ------------------------------------------------------------------------------ what both views say
 
 // mediatore's design, as both views' details panels state it: rows of [what, value].

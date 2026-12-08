@@ -332,6 +332,20 @@
         "advisory",
         "dependencies"
       ]
+    },
+    {
+      "id": "bug-024",
+      "timestamp": "2026-12-08",
+      "error_message": "Kubernetes view: ConfigMap pin boards would draw as the Admin cluster board (no error thrown)",
+      "file": "assets/theatre.js",
+      "root_cause": "theatre.js declared function drawBoard(pos, facts, o) and kubernetes.js already had function drawBoard(n). The views are classic scripts sharing one global scope: a duplicate const throws, but a duplicate function declaration silently replaces the earlier one.",
+      "fix": "Renamed the shared one drawClusterBoard. Before adding a top-level name to theatre.js, grep it as a declaration in every assets/*.js.",
+      "tags": [
+        "frontend",
+        "globals",
+        "classic-scripts",
+        "theatre.js"
+      ]
     }
   ]
 }

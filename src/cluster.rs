@@ -81,7 +81,11 @@ fn cr_kind(ar: &ApiResource) -> String {
 /// Start the watches for one viewer (or every viewer, on your machine). The handle stops
 /// discovery and every watch it started.
 pub fn spawn(fleet: &Arc<Fleet>, client: &kube::Client) -> Vec<AbortHandle> {
-    vec![tokio::spawn(run(fleet.clone(), client.clone())).abort_handle()]
+    vec![
+        tokio::spawn(run(fleet.clone(), client.clone())).abort_handle(),
+        // The boards' numbers: the cluster, counted as the same person.
+        tokio::spawn(crate::census::run(fleet.clone(), client.clone())).abort_handle(),
+    ]
 }
 
 /// Namespaces and pods, then the custom resources discovery finds, kept in step with it. The
@@ -1069,8 +1073,13 @@ const DEMO_NAMESPACES: &[&str] = &[
 
 /// The demo's cluster: a few namespaces, their pods (one restarting, one pulling its image), and
 /// custom resources from mediatore, banlieue and cert-manager, and admission policies with their
-/// hits. One pod cycles while it runs.
+/// hits. One pod cycles while it runs. The boards' numbers (the census) run beside it, in the
+/// same task, so both stop together.
 pub async fn demo(fleet: Arc<Fleet>) {
+    tokio::join!(demo_cluster(fleet.clone()), crate::census::demo(fleet));
+}
+
+async fn demo_cluster(fleet: Arc<Fleet>) {
     let crds = [
         ("mediatore.io", "v1beta1", "AgentSandbox", "agentsandboxes"),
         (

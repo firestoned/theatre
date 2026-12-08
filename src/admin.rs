@@ -15,6 +15,9 @@
 //! proposed) when the broker writes it, else the broker's own log, one "gateway decision" line
 //! per decision (ADR-0062), folded here into the same shape. Read-only throughout: nothing on
 //! this page changes the cluster, and Secrets are not watched at all.
+//!
+//! The board over the stations also shows the cluster's size (namespaces, pods, Secrets,
+//! ConfigMaps): counted, not watched, by [`crate::census`].
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -317,6 +320,8 @@ pub fn spawn(
     tasks.push(
         tokio::spawn(read_decisions(fleet.clone(), client.clone(), broker_ns)).abort_handle(),
     );
+    // The board's numbers: the cluster, counted as the same person.
+    tasks.push(tokio::spawn(crate::census::run(fleet.clone(), client.clone())).abort_handle());
     tasks
 }
 
@@ -791,8 +796,11 @@ fn demo_output(name: String) -> impl futures::Stream<Item = Value> {
 // ------------------------------------------------------------------------------ the demo
 
 /// A small, steady pseudo-random sequence: the demo needs variety, not secrecy.
-struct Lcg(u64);
+pub(crate) struct Lcg(u64);
 impl Lcg {
+    pub(crate) const fn new(seed: u64) -> Self {
+        Self(seed)
+    }
     fn next(&mut self) -> u64 {
         self.0 = self
             .0
@@ -801,10 +809,10 @@ impl Lcg {
         self.0 >> 33
     }
     #[allow(clippy::cast_possible_truncation)] // n is small
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         (self.next() % n as u64) as usize
     }
-    fn chance(&mut self, pct: u64) -> bool {
+    pub(crate) fn chance(&mut self, pct: u64) -> bool {
         self.next() % 100 < pct
     }
 }
@@ -1190,7 +1198,12 @@ fn member_json(a: &Agent) -> Value {
 
 /// The demo's fleet: agents arriving in three namespaces, running, reaching hosts through the
 /// gateways, exiting and going; now and then one refused, one with gaps. Placeholder names only.
+/// The board's numbers (the census) run beside it, in the same task, so both stop together.
 pub async fn demo(fleet: Arc<Fleet>) {
+    tokio::join!(demo_fleet(fleet.clone()), crate::census::demo(fleet));
+}
+
+async fn demo_fleet(fleet: Arc<Fleet>) {
     let mut rng = Lcg(0x5eed_1e55);
     demo_static(&fleet);
     let mut agents: Vec<Agent> = Vec::new();

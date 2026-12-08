@@ -50,6 +50,45 @@ body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); }
 .lbl.lit b { color: var(--wire); }
 .lbl.seal b { color: var(--seal); }
 .lbl.ident b { color: var(--ident); }
+/* A wired panel (theatre.js panelize): the mark and the name, a fine line, a bar, then the rows,
+   fading as they go down. The mark takes the name's colour. Folded it is a label with its mark;
+   open (hovered, picked or close) it shows its bar and rows on glass. */
+.panel .ph { display: flex; align-items: center; gap: 6px; color: var(--ink); }
+.panel.lit .ph { color: var(--wire); }
+.panel.seal .ph { color: var(--seal); }
+.panel.spire .ph { color: var(--muted); }
+.panel.spire.lit .ph { color: var(--spire); }
+.panel .ph svg {
+  width: 16px; height: 16px; flex: none; overflow: visible;
+  fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round;
+  filter: drop-shadow(0 0 3px currentColor);
+}
+.panel .ph b { color: inherit; }
+.panel .pbar, .panel dl { display: none; }
+.lbl.panel.open {
+  padding: 9px 12px 10px; margin: -9px -12px; z-index: 1;
+  background: linear-gradient(180deg, rgba(6, 12, 22, .94), rgba(6, 12, 22, .86));
+  box-shadow: 0 0 0 1px rgba(219, 231, 245, .06);
+  border-radius: 3px;
+}
+.panel.open .ph { gap: 8px; }
+.panel.open .ph svg { width: 26px; height: 26px; stroke-width: 1.5; filter: drop-shadow(0 0 4px currentColor); }
+.panel.open .ph b { font: 500 17px/1 var(--sans); letter-spacing: .03em; text-transform: none; }
+.panel.open > i { margin-top: 6px; font: 500 7.5px/1.2 var(--mono); letter-spacing: .24em; text-transform: uppercase; }
+.panel.open .pbar {
+  display: block; height: 3px; margin: 7px 0 8px; border-radius: 2px;
+  background: linear-gradient(90deg, rgba(219, 231, 245, .6) 0 68%, transparent 68% 71%, rgba(219, 231, 245, .22) 71%);
+}
+.panel.open dl { display: grid; grid-template-columns: auto auto; column-gap: 20px; row-gap: 3px; margin: 0; }
+.panel dt { font: 600 9px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: rgba(219, 231, 245, .85); }
+.panel dt::before { content: "\2195"; margin-right: 7px; color: var(--faint); }
+.panel dd {
+  margin: 0; max-width: 24ch; overflow: hidden; text-overflow: ellipsis;
+  font: 500 9px/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+}
+.panel dd[data-tag="design"] { color: #56647c; }
+.panel dt:nth-of-type(4), .panel dd:nth-of-type(4) { opacity: .7; }
+.panel dt:nth-of-type(n+5), .panel dd:nth-of-type(n+5) { opacity: .45; }
 
 /* Top bar. */
 .bar {
