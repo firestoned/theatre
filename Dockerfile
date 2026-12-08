@@ -10,7 +10,7 @@
 # In a pod, run it shared behind Dex (deploy/): without --oidc-issuer it listens on loopback
 # only, which a pod's network does not reach.
 
-FROM docker.io/library/rust:1.99-slim-trixie@sha256:f6c4a35d21dbb3c89d7a8d056c193e94fc09037f2b58dd858b09c39a47dd02d7 AS build
+FROM docker.io/library/rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS build
 WORKDIR /src
 # The manifests first, so the dependencies are a layer of their own.
 COPY Cargo.toml Cargo.lock ./
@@ -23,7 +23,7 @@ COPY assets assets
 # The stub's binary is newer than nothing: touch so cargo rebuilds the real one.
 RUN touch src/main.rs && cargo build --release --locked
 
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea
 LABEL org.opencontainers.image.title="theatre" \
       org.opencontainers.image.description="Recess: every live agent in the cluster, read with each signed-in person's own RBAC" \
       org.opencontainers.image.source="https://github.com/firestoned/theatre" \
