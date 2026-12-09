@@ -249,7 +249,8 @@ function placeLabels() {
     const [x, y] = proj(c);
     // Not under the bar or the caption, and not for a station off screen.
     if (y < 52 || y > H - 84 || x < -10 || x > W - 30) { if (l.op !== '0') { l.el.style.opacity = '0'; l.el.style.pointerEvents = 'none'; l.op = '0'; l.pe = 'none'; } continue; }
-    const op = clamp(fog(c[2]) * 1.2, 0.25, 1).toFixed(2);
+    // An open panel is read, not glimpsed: no fog on it, or the scene shows through its glass.
+    const op = l.open ? '1.00' : clamp(fog(c[2]) * 1.2, 0.25, 1).toFixed(2);
     if (l.op !== op) { l.el.style.opacity = op; l.op = op; }
     // Kept on screen: a station near the edge keeps its label readable.
     // Its width is read once per text (setLabel clears it): a read per frame forces a layout.
@@ -1296,6 +1297,10 @@ L.spire.lit = () => entriesSet() || attested();
 L.openbao = label(() => add(ST.bao, [1.1, 1.0, 0]), 'seal', 'openbao');
 L.openbao.lit = () => D.act >= 6 && sealedCount() > 0;
 L.openbao.show = () => vault.open < 0.4;
+// The common components stand as wired panels: their mark and name, then what is known.
+panelize(L.api, 'kube');
+panelize(L.openbao, 'openbao');
+panelize(L.spire, 'spire');
 const AUTHZL = ['authz-broker', 'authz-api', 'authz-gw'].map((id) => Object.assign(label(() => add(authzById(id).at, [0.55, 0.35, 0]), 'authz', id), { id, show: () => authzById(id).show() && (near(authzById(id).at, 16, id) || authzById(id).state === 'bad') }));
 L.form = Object.assign(label(() => add(ST.form, [2.2, 1.6, 0]), '', 'form'), { show: () => D.act >= 4 && !CARDS.form.shown });
 L.you.lit = () => true;
@@ -1308,11 +1313,35 @@ function updateLabels() {
   const claim = d.create.claim || {};
   setLabel(L.api, 'Kubernetes API', claim.name ? `AgentSandbox ${claim.namespace ? claim.namespace + '/' : ''}${claim.name}` : 'AgentSandbox');
   const ks = (d.seal.kubeSecrets || []).length;
-  setLabel(L.vault, 'Secrets', ks ? `${ks} in ${d.seal.brokerNamespace || 'the broker namespace'}, sealed` : 'sealed at rest');
+  const obj = d.run.object || {};
+  setRows(L.api, [
+    ['phase', obj.status?.phase || claim.phase, 'seen'],
+    ['namespace', obj.metadata?.namespace || claim.namespace, 'seen'],
+    ['ttl', obj.spec?.ttlSeconds != null ? `${obj.spec.ttlSeconds}s` : null, 'seen'],
+    ['image', obj.spec?.workload?.image, 'seen'],
+    ['secrets', D.act >= 6 && ks ? `${ks} sealed` : null, 'seen'],
+  ]);
+  setLabel(L.vault, 'Kube Secrets', ks ? `${ks} in ${d.seal.brokerNamespace || 'the broker namespace'}, sealed` : 'sealed at rest');
   {
     const sp = spireOf(), es = entries();
     setLabel(L.spire, 'SPIRE', sp.error ? 'entries not readable' : es.length ? `${es.filter((e) => e.set).length} of ${es.length} entries set${attested() ? ' · agent attested' : ''}` : attested() ? 'agent attested' : 'no entry for this claim yet');
     setLabel(L.openbao, 'OpenBao', D.act >= 6 && ks ? `transit key · ${ks} envelope${ks === 1 ? '' : 's'}` : 'transit key');
+    const uid = obj.metadata?.uid;
+    setRows(L.openbao, [
+      ['envelopes', D.act >= 6 && ks ? ks : null, 'seen'],
+      ['bound to', uid ? `sandbox ${uid.slice(0, 8)}` : null, 'derived'],
+      ['key', 'transit, per sandbox', 'design'],
+      ['login', 'Kubernetes auth', 'design'],
+    ]);
+    const id = spiffeOf();
+    foldPanel(L.api, near(ST.api, PANEL_NEAR, 'api'));
+    foldPanel(L.openbao, near(ST.bao, PANEL_NEAR, 'openbao'));
+    foldPanel(L.spire, near(ST.spire, PANEL_NEAR, 'spire'));
+    setRows(L.spire, [
+      ['trust domain', id.td, id.agent ? 'seen' : 'derived'],
+      ['entries', sp.error ? 'not readable' : es.length ? `${es.filter((e) => e.set).length} of ${es.length} set` : null, 'seen'],
+      ['agent', attested() ? 'attested' : null, 'seen'],
+    ]);
   }
   const vm = vmOf();
   const ip = (vm.addresses || [])[0]?.split(' ')[0];

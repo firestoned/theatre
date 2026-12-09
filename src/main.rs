@@ -7,6 +7,7 @@
 //! API for the `AgentSandbox`.
 
 mod admin;
+mod census;
 mod cluster;
 mod config;
 mod demo;

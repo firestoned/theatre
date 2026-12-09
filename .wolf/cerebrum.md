@@ -12,6 +12,8 @@ budget_tokens: 2000
 
 <!-- How the user likes things done. Code style, tools, patterns, communication. -->
 
+- [2026-12-08] Common components get a mark on their label (theatre.js panelize: kube heptagon and helm, OpenBao bao bun, SPIRE spire, Kube Secrets vault) and, in Admin and Kubernetes, a free-floating "sheet" (the board's style: big running digits, rows), one per major component (Kubernetes API: nodes, namespaces, pods, secrets, configmaps; Kube Secrets: total and by type; OpenBao: per view; SPIRE), plus the cluster board. Sheets and the board have no edges to any node and move with Ctrl/Option-drag like a station. In the Kubernetes view only the board floats; a smaller sheet shows over its node (the API, a namespace's vault) while hovered, on solid glass, the labels under it hidden, and below the node when the top bar would cut it. "Secrets" is called "Kube Secrets".
+
 - Recess must follow the mediatore CLI's process in order: `mediatore login` first (its form carries every CLI option, issuer required), then `mediatore sandbox create` (the workload), then seal, run, output, exit. Show the equivalent CLI command for each.
 - Visual, sleek web UI: stage cards with connectors that draw and darken as the run passes; the TUI mirrors the web flow.
 - Secrets in red with where they live; a lock superscript when sealed at rest; RAM when memory-only. Show IP addresses (sandbox VM, gateways).
@@ -23,6 +25,9 @@ budget_tokens: 2000
 - Rust, not Go: reuse mediatore's crates (mediatore-client, mediatore-proto) rather than shelling out.
 
 ## Key Learnings
+- [2026-12-08] The views are classic scripts sharing one global scope: a duplicate top-level `function` silently replaces the earlier one (a duplicate `const` throws). Grep a new theatre.js name across assets/*.js first (bug-024).
+- [2026-12-08] A Ctrl-drag in the demo saves the layout through the server to ~/.config/recess/layout.json on the host it runs on: remove it after a test drag.
+- [2026-12-08] A sheet or board with a minimum on-screen size swells past its world spacing from the opening camera (about 9 px per unit in Admin): space defaults wider than the enlarged size, not the world size.
 - [2026-11-26] ValidatingAdmissionPolicy hits are visible to an API client only as the API server's `/metrics` counter `apiserver_validating_admission_policy_check_total` (policy, binding, enforcement_action, error_type; no namespace, per API server instance, keyed apart by `process_start_time_seconds`). Where a denial happened comes only from Warning Events a controller records (`ValidatingAdmissionPolicy 'p' with binding 'b' denied request: ...`); a warning (`Validation failed for ValidatingAdmissionPolicy ...`) usually reaches only the client. src/vap.rs reads both, as the person.
 - [2026-11-20] The egress proxy's 4xx/5xx bodies carry its error code (`gateway_refused`, `gateway_unreachable`, a dial error); `curl -f` drops them. Workloads use `curl -sS --fail-with-body` so a failure says why.
 

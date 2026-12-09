@@ -77,6 +77,8 @@
 /* The providers (hosts), and the cross-reference audit in the details. */
 .lbl.provider b { color: var(--ident); font-size: 11.5px; letter-spacing: .14em; }
 .routes.xref td.via { color: var(--muted); font-size: 10px; word-break: normal; }
+.routes.board td.via { color: var(--muted); font-size: 10px; word-break: normal; }
+.routes.board td:first-child { white-space: nowrap; }
 .routes.xref tr.broken td { color: var(--bad); }
 .routes.xref td:first-child { width: 1.2em; }
 .routes.xref td:nth-child(2) { white-space: nowrap; color: var(--muted); }

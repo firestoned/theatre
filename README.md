@@ -255,8 +255,30 @@ watch, across all namespaces, on `agentsandboxes.mediatore.io`, `virtualmachines
 writes `status.egress` (ADR-0063), the broker pods' logs. Whatever it may not read is named in
 the caption, and the rest still shows.
 
+High over the stations hangs **the board**: a sheet of light with the cluster at a glance. It
+floats free, tied by no line to anything. For the Kubernetes API, how many nodes, namespaces,
+pods, Secrets and ConfigMaps there are; for OpenBao, the sealed envelopes; for SPIRE, the
+attestations (the live VMs whose SPIRE agent has attested) and the entries set on the server.
+When a number changes its digits run to the new value, the change is marked beside it for a few
+seconds, and the last changes are listed along its foot. Click it for each number's source.
+Beside it stand four small sheets of the same kind, one per major component: the Kubernetes API,
+Kube Secrets (the total, and by type: opaque, service account tokens, TLS, registry logins, Helm
+releases and the rest), OpenBao and SPIRE. Each floats free and moves as a station does. The
+station labels carry the component's mark (the heptagon and helm, the vault door, the bao bun,
+the spire). The Kubernetes view has the board too; there a smaller sheet shows over the
+Kubernetes API, or over a namespace's Secrets vault, while you hover it.
+
+The cluster's numbers are counted, not watched: every 15 seconds while the page is open, each
+kind is asked for one item as metadata only and the API server says how many more there are,
+read with your own access. That takes list on the kind across all namespaces (for Secrets too,
+though no Secret's data is asked for); a kind you may not list shows `--`, and its reason in the
+details. A Secret's type is not in its metadata, so each well-known type is counted with a field
+selector, paged through as metadata only, about once a minute. Nothing shows OpenBao's secret
+engines or the secrets in them, or anything from the SPIRE server itself: Recess can reach
+neither, so it shows what the cluster holds of them.
+
 Its stations can be moved and the layout kept, as in AgentSandbox: see
-[Arranging the theatre](#arranging-the-theatre).
+[Arranging the theatre](#arranging-the-theatre). The board moves as a station does.
 
 Each agent, VM, gateway and provider's details end with **Cross-references**: every link to
 another object, the status field it was read from, and whether that object still exists; see

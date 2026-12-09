@@ -96,8 +96,10 @@ const S = {
   ns: new Map(), pod: new Map(), crd: new Map(), cr: new Map(), secret: new Map(), cm: new Map(),
   // The admission policies, their bindings, their hits (one tally per binding), the cupboard.
   vap: new Map(), vapb: new Map(), vaphit: new Map(), vapfail: new Map(), notes: {},
+  // The cluster's counts for the board and sheets (census.rs), and whether the first picture is in.
+  count: new Map(), ready: false,
 };
-const STORES = () => [S.ns, S.pod, S.crd, S.cr, S.secret, S.cm, S.vap, S.vapb, S.vaphit, S.vapfail];
+const STORES = () => [S.ns, S.pod, S.crd, S.cr, S.secret, S.cm, S.vap, S.vapb, S.vaphit, S.vapfail, S.count];
 const inbox = [];
 let dirty = true;
 let stamp = 0; // bumped on each applied change, so open details re-render
@@ -113,6 +115,7 @@ function storeOf(kind) {
   if (kind === 'vapb') return S.vapb;
   if (kind === 'vaphit') return S.vaphit;
   if (kind === 'vapfail') return S.vapfail;
+  if (kind === 'count') return S.count;
   if (String(kind).startsWith('cr:')) return S.cr;
   return null;
 }
@@ -120,6 +123,7 @@ function apply(m) {
   if (m.op === 'snapshot') {
     for (const st of STORES()) st.clear();
     S.notes = { ...(m.notes || {}) };
+    S.ready = true;
     for (const it of m.items || []) storeOf(it.kind)?.set(it.key, it.obj);
   } else if (m.op === 'put') {
     const st = storeOf(m.kind);
@@ -323,10 +327,73 @@ function node(key, kind) {
   return n;
 }
 
+// The board (theatre.js), where it floats: from the API's place, x and z, and its height. The
+// small sheets are not left standing here, where they crowd the plate: each shows over what it
+// speaks of while that is hovered (hoverSheet).
+const SHEETS_AT = { 'sheet/board': [-40, 4, -16] };
+const countOf = (id) => {
+  const c = S.count.get(`count/${id}`);
+  return { n: c?.n, why: c?.why || (S.notes.cluster ? 'the cluster is not reachable' : 'not counted yet') };
+};
+// What this view sees of OpenBao: the Secrets its transit key sealed for mediatore, by their
+// labels (the Secrets are listed as metadata only); of SPIRE: its server and agents' pods.
+// The entries are cluster-scoped, which this view does not watch.
+const seenN = (n, why) => (S.ready && !why ? n : undefined);
+function kubeOpenbao() {
+  const sealed = [...S.secret.values()].filter(sealedSecret);
+  const agents = new Set(sealed.map((o) => at(o, 'metadata.labels')?.['mediatore.io/sandbox-uid']).filter(Boolean)).size;
+  const why = S.notes.secret;
+  return [
+    { id: 'sealed', label: 'sealed envelopes', n: seenN(sealed.length, why), why: why || 'not read yet', how: 'seen: Secrets labelled by mediatore, as metadata' },
+    { id: 'agents', label: 'agents sealed', n: seenN(agents, why), why: why || 'not read yet', how: 'seen: the sandboxes those Secrets are bound to' },
+  ];
+}
+function kubeSpire() {
+  const pods = (part) => [...S.pod.values()].filter((o) => nameOf(o).startsWith(`spire-${part}`) && podState(o) === 'running').length;
+  const why = S.notes.pod;
+  return [
+    { id: 'server', label: 'servers', n: seenN(pods('server'), why), why: why || 'not read yet', how: 'seen: running pods named spire-server' },
+    { id: 'agent', label: 'agents', n: seenN(pods('agent'), why), why: why || 'not read yet', how: 'seen: running pods named spire-agent' },
+  ];
+}
+// Whether a Secret is one of mediatore's sealed envelopes, by its labels.
+const sealedSecret = (o) => { const lb = at(o, 'metadata.labels') || {}; return !!lb['mediatore.io/sandbox-uid'] || lb['mediatore.io/logs'] === 'segment'; };
+// A namespace's vault: its Secrets (listed here, as metadata), and the cluster's by type (a
+// Secret's type is not in its metadata: those are counted for the whole cluster).
+function nsSecretsSheet(ns) {
+  const here = [...S.secret.values()].filter((o) => nsOf(o) === ns), why = S.notes.secret;
+  return { title: 'Kube Secrets', sub: ns, color: C.seal, cols: 2,
+    cells: [
+      { id: 'here', label: 'here', n: seenN(here.length, why), why: why || 'not read yet' },
+      { id: 'sealed', label: 'sealed', n: seenN(here.filter(sealedSecret).length, why), why: why || 'not read yet' },
+    ],
+    rows: secretsSheet(countOf).rows, foot: 'types: whole cluster, metadata only' };
+}
+// The sheet over what is hovered: the API's, or a closed vault's. None for anything else.
+function hoverSheet(t) {
+  SHEET_COVER.quad = null;
+  const n = view.hover && nodes.get(view.hover);
+  if (!n?.pos || n.gone) return false;
+  const o = { ready: S.ready, t, above: 0.6, scale: 1, minPx: 210, nopick: true, cover: true };
+  if (n.kind === 'api') return drawSheet('hover/api', add(n.pos, [0, 1.8, 0]), apiSheet(countOf), o);
+  if (n.kind === 'vault' && n.open < 0.1) return drawSheet(`hover/vault/${n.ns}`, add(n.pos, [0, 1.2, 0]), nsSecretsSheet(n.ns), o);
+  return false;
+}
+const boardFacts = () => [
+  { key: 'api', ...apiSheet(countOf) },
+  { key: 'openbao', title: 'OpenBao', color: C.seal, foot: 'engines, secrets: not readable', cells: kubeOpenbao().slice(0, 1) },
+  { key: 'spire', title: 'SPIRE', color: C.spire, cells: kubeSpire() },
+];
+function drawSheets() {
+  const busy = drawClusterBoard(nodes.get('sheet/board')?.pos, boardFacts(), { picked: view.sel === 'sheet/board', ready: S.ready, t: clock });
+  return hoverSheet(clock) || busy;
+}
+
 // What a Ctrl-drag moves (the layout, theatre.js): a namespace's room, with all in it; the API;
 // the admission policies on their dais; the cupboard.
 function groupOfNode(n) {
   if (!n) return null;
+  if (n.kind === 'sheet') return n.key;
   if (n.kind === 'pod' || n.kind === 'cr' || n.kind === 'vault' || n.kind === 'board') return `ns/${n.ns}`;
   if (n.kind === 'ns' || n.kind === 'api' || n.kind === 'cupboard') return n.key;
   if (n.kind === 'vap' || n.kind === 'vapgate') return 'vapgate';
@@ -484,6 +551,13 @@ function layout() {
     used.z0 = Math.min(used.z0, bz0 - 1.5); used.z1 = Math.max(used.z1, bz1 + 1.5);
   };
   hold(api.goal[0] - 2.5, api.goal[0] + 2.5, api.goal[2] - 2.5, api.goal[2] + 2.5);
+  // The board and the sheets float high over the north edge, free of the plate (they do not
+  // grow it) and of what they speak of: each where it was put.
+  for (const [key, d] of Object.entries(SHEETS_AT)) {
+    const sn = node(key, 'sheet'), so = offsetOf(key);
+    sn.goal = [ax + d[0] + so[0], d[1] + so[1], used.z0 + d[2] + so[2]];
+    seen.add(key);
+  }
   const gate = seen.has('vapgate') && nodes.get('vapgate'), cup = seen.has('cupboard') && nodes.get('cupboard');
   if (gate) hold(gate.info.x0, gate.info.x1, gate.info.z0, gate.info.z1);
   if (cup) hold(cup.goal[0] - CUP_W / 2, cup.goal[0] + CUP_W / 2, cup.goal[2] - 1, cup.goal[2] + 1);
@@ -889,6 +963,7 @@ function placeLabel(l, p, show, alpha = 1, under = false, picked = false) {
   if (y < 52 || y > H - 84 || x < -10 || x > W - 30) return hide();
   if (!l.w) l.w = l.el.offsetWidth || 80;
   const lx = clamp(under ? x - l.w / 2 : x + 12, 8, Math.max(8, W - l.w - 8));
+  if (coveredBy(lx, y - 12, lx + l.w, y + 16)) return hide();
   const tf = `translate(${Math.round(lx)}px, ${Math.round(under ? y + 2 : y - 10)}px)`, op = clamp(fog(c[2]) * 1.2 * alpha, 0.25, 1).toFixed(2);
   if (l.tf !== tf) { l.el.style.transform = tf; l.tf = tf; }
   if (l.op !== op || l.shown !== true) { l.el.style.opacity = op; l.op = op; }
@@ -959,7 +1034,7 @@ function updateLabels() {
     } else if (n.kind === 'vault') {
       if (!n.label) n.label = label(n.key, 'vault');
       const a = ACCESS.get(n.ns), cnt = n.info.secrets.length;
-      setLabel(n.label, 'Secrets', `${plural(cnt, 'box', 'boxes')}${a === false ? ' · locked' : a === true ? ' · readable' : ''}`, `vault${a === false ? ' locked' : a === true ? ' readable' : ''}`);
+      setLabel(n.label, 'Kube Secrets', `${plural(cnt, 'box', 'boxes')}${a === false ? ' · locked' : a === true ? ' · readable' : ''}`, `vault${a === false ? ' locked' : a === true ? ' readable' : ''}`);
       const show = visible(n) && matches(n) && (n.open > 0.5 || closeNs.has(n.ns) || view.hover === n.key || view.sel === n.key);
       placeLabel(n.label, n.pos && add(vaultCentre(n), [0, -0.85 * vaultScale(n) - 0.1, 0]), show, n.alpha, true, view.sel === n.key && !view.part);
     } else if (n.kind === 'board') {
@@ -1063,9 +1138,10 @@ function frame(now) {
   THEATRE.focusR = fn?.kind === 'pod' ? 1.9 * podScale(fn) : fn?.kind === 'vault' ? 1.2 * vaultScale(fn) : fn?.kind === 'board' ? 1.5 * boardScale(fn) : fn?.kind === 'cupboard' ? 1.7 * cupScale(fn) : 1.4;
   ctx.clearRect(0, 0, W, H);
   const flying = drawScene();
+  const counting = drawSheets();
   updateLabels();
   if (stamp !== shownStamp && view.sel && clock - shownAt > 0.5) renderDetails();
-  return moving || flying || inbox.length > 0 || dirty || !!(stamp !== shownStamp && view.sel);
+  return moving || flying || counting || inbox.length > 0 || dirty || !!(stamp !== shownStamp && view.sel);
 }
 
 // Shapes of one colour and dash gathered over a frame and stroked once per room: a cluster's
@@ -1606,6 +1682,8 @@ function recordTable(recs, { shelf = false, policy = true } = {}) {
 }
 
 const PANELS = {
+  // The board, or a small sheet: each number with where it is from.
+  sheet: () => boardDetails(boardFacts()),
   vapgate: (n) => {
     const pols = n.info.policies, bound = pols.filter((o) => bindingsOf(nameOf(o)).length).length;
     const out = [kicker(pickLink('api', 'Kubernetes API'), 'Admission'), el('h2', null, 'Admission policies'),
@@ -1931,6 +2009,7 @@ function select(key, part = null) {
     else if (n.kind === 'vap') { view.goal = n.goal.slice(); view.dist = 12; }
     else if (n.kind === 'vapgate') { view.goal = [(n.info.x0 + n.info.x1) / 2, 0, (n.info.z0 + n.info.z1) / 2]; view.dist = clamp((n.info.x1 - n.info.x0) * 2.4, 14, 40); }
     else if (n.kind === 'api') { view.goal = fit.center; view.dist = fit.dist; }
+    else if (n.kind === 'sheet') { view.goal = n.goal.slice(); view.dist = 40; }
   }
   $('details').scrollTop = 0;
   renderDetails();
@@ -1982,10 +2061,13 @@ function pickAt(x, y) {
     }
     if (best) return { key: sel.key, ctr: best };
   }
+  // The board anywhere on it: it floats in front of what is under it.
+  const q = BOARD.quad;
+  if (q && x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3]) return { key: 'sheet/board', ctr: null };
   // Within 24 px of its middle; an open pod, being larger, within 60.
   let best = null;
   for (const n of nodes.values()) {
-    if (n.gone || !n.pos || n.kind === 'ns') continue;
+    if (n.gone || !n.pos || n.kind === 'ns' || n.kind === 'sheet') continue;
     if ((n.kind === 'pod' || n.kind === 'cr' || n.kind === 'vault' || n.kind === 'board') && !matches(n)) continue;
     const c = toCam(n.kind === 'pod' ? podAt(n) : n.kind === 'vault' ? vaultCentre(n) : n.kind === 'board' ? boardCentre(n) : n.kind === 'cupboard' ? cupCentre(n) : n.pos);
     if (c[2] <= NEAR) continue;
